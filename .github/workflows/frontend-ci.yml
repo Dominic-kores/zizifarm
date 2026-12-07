@@ -1,0 +1,52 @@
+name: Zizifarm Frontend CI
+
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-tests:
+    runs-on: ${{ matrix.os }}
+
+    # Verify that the frontend builds on Linux and macOS
+    strategy:
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+
+    defaults:
+      run:
+        working-directory: client
+
+    env:
+      VITE_API_BASE_URL: http://localhost:5001/api
+      VITE_SOCKET_URL: http://localhost:5001
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+          cache: npm
+
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Build React application
+        run: npm run build

@@ -1,0 +1,19 @@
+# Installed dependencies
+node_modules/
+
+# Private environment variables
+.env
+.env.*
+!.env.example
+
+# Generated application files
+dist/
+build/
+coverage/
+
+# Uploaded files and logs
+uploads/
+*.log
+
+# macOS system files
+.DS_Store

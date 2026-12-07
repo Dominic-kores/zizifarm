@@ -1,0 +1,174 @@
+import { useState } from "react";
+import { Copy } from "lucide-react";
+
+import { useApp } from "../context/AppContext";
+import { useFarm } from "../context/FarmContext";
+import { useQuery } from "../hooks/useQuery";
+import { useAction } from "../hooks/useAction";
+
+import Form from "../components/Form";
+
+import {
+  PageHeader,
+  QueryView,
+  Feedback,
+  Empty,
+  Status,
+} from "../components/UI";
+
+import { assignableRoles } from "../config/livestock";
+import { dateTime, readable } from "../utils/format";
+
+export default function Team() {
+  const { request } = useApp();
+  const { farmId, role } = useFarm();
+
+  const action = useAction();
+
+  const [invitation, setInvitation] = useState("");
+
+  const base = `/farms/${farmId}`;
+  const members = useQuery(`${base}/members`);
+
+  // Modify or revoke a member's farm-specific access.
+  async function changeRole(member, newRole) {
+    if (!window.confirm(`Change ${member.user.name}'s role?`)) return;
+
+    await action.run(
+      () => request(`${base}/members/${member.id}`, {
+        method: "PATCH",
+        body: { role: newRole },
+      })
+    );
+  }
+
+  async function revoke(member) {
+    if (!window.confirm(`Revoke access for ${member.user.name}?`)) return;
+
+    await action.run(
+      () => request(`${base}/members/${member.id}`, {
+        method: "DELETE",
+      })
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Farm Team"
+        subtitle="Manage farm workers and access permissions."
+      />
+
+      <Feedback error={action.error} message={action.message} />
+
+      {/* Owner-only invitation form */}
+      {role === "OWNER" && (
+        <Form
+          title="Invite a team member"
+          fields={[
+            { name: "phone", label: "Verified phone number", type: "tel" },
+            { name: "role", label: "Farm role", options: assignableRoles },
+          ]}
+          initial={{ role: "WORKER" }}
+          onSubmit={(values) => {
+            setInvitation("");
+
+            return request(`${base}/invitations`, {
+              method: "POST",
+              body: values,
+            });
+          }}
+          onSuccess={(result) => setInvitation(result.token)}
+          submitLabel="Create invitation"
+        />
+      )}
+
+      {/* Display the generated temporary invitation token. */}
+      {invitation && (
+        <section className="panel space-y-3">
+          <h2 className="section-title">Invitation created</h2>
+
+          <p className="text-sm">
+            Share this token privately with the invited person.
+            It expires after 24 hours.
+          </p>
+
+          <textarea
+            className="field"
+            aria-label="Invitation token"
+            value={invitation}
+            readOnly
+          />
+
+          <button
+            className="btn"
+            disabled={action.busy}
+            onClick={() => action.run(
+              () => navigator.clipboard.writeText(invitation),
+              { success: "Invitation copied", reload: false }
+            )}
+          >
+            <Copy size={16} /> Copy invitation
+          </button>
+        </section>
+      )}
+
+      {/* Farm membership directory */}
+      <section className="panel space-y-4">
+        <h2 className="section-title">Registered members</h2>
+
+        <QueryView query={members}>
+          {(records) => (
+            <>
+              {!records.length && <Empty />}
+
+              {records.map((member) => (
+                <article key={member.id} className="flex flex-wrap
+                  items-center justify-between gap-3 border-t py-4">
+
+                  <div>
+                    <p className="font-semibold">{member.user.name}</p>
+
+                    <Status value={member.role} />
+
+                    {member.expiresAt && (
+                      <p className="mt-2 text-xs text-slate-500">
+                        Access expiry: {dateTime(member.expiresAt)}
+                      </p>
+                    )}
+                  </div>
+
+                  {role === "OWNER" && member.role !== "OWNER" && (
+                    <div className="flex flex-wrap gap-2">
+                      <select
+                        className="field w-auto"
+                        aria-label={`Role for ${member.user.name}`}
+                        value={member.role}
+                        disabled={action.busy}
+                        onChange={(e) => changeRole(member, e.target.value)}
+                      >
+                        {assignableRoles.map((item) => (
+                          <option key={item} value={item}>
+                            {readable(item)}
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        className="btn-danger"
+                        disabled={action.busy}
+                        onClick={() => revoke(member)}
+                      >
+                        Revoke
+                      </button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </>
+          )}
+        </QueryView>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,472 @@
+import {
+  beforeAll,
+  afterAll,
+  describe,
+  test,
+  expect,
+} from "@jest/globals";
+
+import request from "supertest";
+
+import app from "../src/app.js";
+
+import { db } from "../src/config/db.js";
+
+import {
+  createFixture,
+  removeFixture,
+} from "./fixtures.js";
+
+let fixture;
+
+let base;
+
+// Create isolated data before this test suite.
+beforeAll(async () => {
+  fixture = await createFixture();
+
+  base = `/api/farms/${fixture.farm.id}`;
+});
+
+// Remove only the records created by this suite.
+afterAll(async () => {
+  try {
+    if (fixture) {
+      await removeFixture(fixture);
+    }
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+// Reusable authorization helper.
+const bearer = (account) =>
+  `Bearer ${account.token}`;
+
+describe("System and authentication", () => {
+
+  test("Backend health endpoint works", async () => {
+    const response = await request(app)
+      .get("/api/health");
+
+    expect(response.status).toBe(200);
+
+    expect(response.body.database)
+      .toBe("connected");
+  });
+
+  test("Reject unauthenticated farm request", async () => {
+    const response = await request(app)
+      .get("/api/farms");
+
+    expect(response.status).toBe(401);
+  });
+
+  test("Owner can log in using email", async () => {
+    const response = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: fixture.owner.user.email,
+
+        password: fixture.password,
+      });
+
+    expect(response.status).toBe(200);
+
+    expect(response.body.token)
+      .toBeDefined();
+
+    expect(response.body.user.passwordHash)
+      .toBeUndefined();
+  });
+
+  test("Reject incorrect password", async () => {
+    const response = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: fixture.owner.user.email,
+
+        password: "IncorrectPassword!",
+      });
+
+    expect(response.status).toBe(401);
+  });
+});
+
+describe("Farm isolation and roles", () => {
+
+  test("Owner can retrieve the farm dashboard", async () => {
+    const response = await request(app)
+      .get(`${base}/dashboard`)
+      .set(
+        "Authorization",
+
+        bearer(fixture.owner)
+      );
+
+    expect(response.status).toBe(200);
+
+    // Only the species the farm keeps are reported.
+    expect(
+      response.body.population.map((item) => item.species)
+    ).toEqual(["CATTLE", "POULTRY", "PIG"]);
+  });
+
+  test("Owner cannot register a species the farm does not keep", async () => {
+    const response = await request(app)
+      .post(`${base}/groups`)
+      .set(
+        "Authorization",
+
+        bearer(fixture.owner)
+      )
+      .send({
+        name: "Test Flock",
+
+        code: "TEST-SHEEP",
+
+        species: "SHEEP",
+
+        breed: "Dorper",
+
+        purpose: "MEAT",
+
+        initialCount: 10,
+      });
+
+    expect(response.status).toBe(400);
+
+    expect(response.body.error || response.body.message)
+      .toMatch(/does not keep/);
+  });
+
+  test("Outsider cannot access private farm groups", async () => {
+    const response = await request(app)
+      .get(`${base}/groups`)
+      .set(
+        "Authorization",
+
+        bearer(fixture.outsider)
+      );
+
+    expect(response.status).toBe(403);
+  });
+
+  test("Worker cannot create an animal", async () => {
+    const response = await request(app)
+      .post(`${base}/animals`)
+      .set(
+        "Authorization",
+
+        bearer(fixture.worker)
+      )
+      .send({
+        tag: "TEST-001",
+
+        name: "Test Cow",
+
+        species: "CATTLE",
+
+        breed: "Friesian",
+
+        sex: "FEMALE",
+      });
+
+    expect(response.status).toBe(403);
+  });
+
+  test("Worker cannot read farm finances", async () => {
+    const response = await request(app)
+      .get(`${base}/finance/summary`)
+      .set(
+        "Authorization",
+
+        bearer(fixture.worker)
+      );
+
+    expect(response.status).toBe(403);
+  });
+});
+
+describe("Bulk animal registration", () => {
+  const herd = (from, count) =>
+    Array.from({ length: count }, (_, index) => ({
+      tag: `BULK-${String(from + index).padStart(3, "0")}`,
+      name: `BULK-${String(from + index).padStart(3, "0")}`,
+      species: "CATTLE",
+      breed: "Boran",
+      purpose: "MEAT",
+      sex: "FEMALE",
+    }));
+
+  const bulk = (account, animals) =>
+    request(app)
+      .post(`${base}/animals/bulk`)
+      .set("Authorization", bearer(account))
+      .send({ animals });
+
+  const countBulk = () =>
+    db.animal.count({
+      where: {
+        farmId: fixture.farm.id,
+        tag: { startsWith: "BULK-" },
+      },
+    });
+
+  test("Worker cannot bulk register animals", async () => {
+    const response = await bulk(fixture.worker, herd(1, 2));
+
+    expect(response.status).toBe(403);
+  });
+
+  test("Owner registers 100 animals in one request", async () => {
+    const response = await bulk(fixture.owner, herd(1, 100));
+
+    expect(response.status).toBe(201);
+    expect(response.body.count).toBe(100);
+    expect(await countBulk()).toBe(100);
+  });
+
+  test("Batch with bad rows saves nothing and lists every error", async () => {
+    const animals = [
+      ...herd(200, 2),
+      // Already registered by the previous test.
+      herd(1, 1)[0],
+      // Repeated inside this batch.
+      herd(200, 1)[0],
+      // Species the farm does not keep.
+      { ...herd(300, 1)[0], species: "SHEEP", purpose: "WOOL" },
+    ];
+
+    const response = await bulk(fixture.owner, animals);
+
+    expect(response.status).toBe(400);
+    expect(response.body.details.map((error) => error.row))
+      .toEqual([3, 4, 5]);
+    expect(await countBulk()).toBe(100);
+  });
+
+  test("Reject batches over the limit", async () => {
+    const response = await bulk(fixture.owner, herd(500, 201));
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("Livestock production and population", () => {
+
+  test("Worker can record egg production", async () => {
+    const response = await request(app)
+      .post(
+        `${base}/groups/${fixture.poultry.id}/production`
+      )
+      .set(
+        "Authorization",
+
+        bearer(fixture.worker)
+      )
+      .send({
+        type: "EGGS",
+
+        quantity: 420,
+      });
+
+    expect(response.status).toBe(201);
+
+    expect(Number(response.body.quantity))
+      .toBe(420);
+
+    expect(response.body.unit)
+      .toBe("COUNT");
+  });
+
+  test("Reject milk production for pigs", async () => {
+    const response = await request(app)
+      .post(
+        `${base}/groups/${fixture.pigs.id}/production`
+      )
+      .set(
+        "Authorization",
+
+        bearer(fixture.owner)
+      )
+      .send({
+        type: "MILK",
+
+        quantity: 10,
+      });
+
+    expect(response.status).toBe(400);
+  });
+
+  test("Reject fractional egg quantities", async () => {
+    const response = await request(app)
+      .post(
+        `${base}/groups/${fixture.poultry.id}/production`
+      )
+      .set(
+        "Authorization",
+
+        bearer(fixture.owner)
+      )
+      .send({
+        type: "EGGS",
+
+        quantity: 4.5,
+      });
+
+    expect(response.status).toBe(400);
+  });
+
+  test("Mortality reduces the group population", async () => {
+    const response = await request(app)
+      .post(
+        `${base}/groups/${fixture.poultry.id}/movements`
+      )
+      .set(
+        "Authorization",
+
+        bearer(fixture.worker)
+      )
+      .send({
+        type: "DEATH",
+
+        count: 2,
+      });
+
+    expect(response.status).toBe(201);
+
+    expect(response.body.group.currentCount)
+      .toBe(498);
+  });
+
+  test("Reject mortality exceeding population", async () => {
+    const response = await request(app)
+      .post(
+        `${base}/groups/${fixture.pigs.id}/movements`
+      )
+      .set(
+        "Authorization",
+
+        bearer(fixture.worker)
+      )
+      .send({
+        type: "DEATH",
+
+        count: 100,
+      });
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("Remote Owner Mode", () => {
+
+  test("Owner can assign a worker task", async () => {
+    const response = await request(app)
+      .post(`${base}/owner/tasks`)
+      .set(
+        "Authorization",
+
+        bearer(fixture.owner)
+      )
+      .send({
+        title: "Feed poultry flock",
+
+        assignedTo: fixture.worker.user.id,
+
+        dueAt: new Date(
+          Date.now() + 86400000
+        ).toISOString(),
+      });
+
+    expect(response.status).toBe(201);
+
+    expect(response.body.status)
+      .toBe("PENDING");
+  });
+
+  test("Worker can request but cannot approve an expense", async () => {
+    const created = await request(app)
+      .post(`${base}/owner/expenses`)
+      .set(
+        "Authorization",
+
+        bearer(fixture.worker)
+      )
+      .send({
+        description: "Purchase animal feed",
+
+        amount: "2500.00",
+      });
+
+    expect(created.status).toBe(201);
+
+    expect(created.body.amountMinor)
+      .toBe(250000);
+
+    const denied = await request(app)
+      .patch(
+        `${base}/owner/expenses/${created.body.id}`
+      )
+      .set(
+        "Authorization",
+
+        bearer(fixture.worker)
+      )
+      .send({
+        status: "APPROVED",
+
+        credential: fixture.password,
+      });
+
+    expect(denied.status).toBe(403);
+
+    // The owner can authorize the same request.
+    const approved = await request(app)
+      .patch(
+        `${base}/owner/expenses/${created.body.id}`
+      )
+      .set(
+        "Authorization",
+
+        bearer(fixture.owner)
+      )
+      .send({
+        status: "APPROVED",
+
+        credential: fixture.password,
+      });
+
+    expect(approved.status).toBe(200);
+
+    // Approval alone must not create a financial transaction.
+    const transactions = await db.transaction.count({
+      where: {
+        expenseId: created.body.id,
+      },
+    });
+
+    expect(transactions).toBe(0);
+  });
+});
+
+describe("Payment access control", () => {
+
+  test("Worker cannot initiate a payment", async () => {
+    const response = await request(app)
+      .post(`${base}/payments/stripe`)
+      .set(
+        "Authorization",
+
+        bearer(fixture.worker)
+      )
+      .send({
+        amount: "1500",
+
+        description: "Egg sale",
+      });
+
+    expect(response.status).toBe(403);
+  });
+});

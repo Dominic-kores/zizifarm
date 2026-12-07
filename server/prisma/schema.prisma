@@ -1,0 +1,667 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS: CONTROLLED DATABASE VALUES
+// ==========================================
+
+// Permissions are assigned independently for each farm.
+enum Role {
+  OWNER
+  MANAGER
+  WORKER
+  VET
+  VIEWER
+}
+
+// Supported livestock and poultry enterprises.
+enum Species {
+  CATTLE
+  GOAT
+  SHEEP
+  POULTRY
+  PIG
+}
+
+enum Purpose {
+  DAIRY
+  MEAT
+  BREEDING
+  LAYERS
+  BROILERS
+  KIENYEJI
+  WOOL
+  MIXED
+  OTHER
+}
+
+enum Sex {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+// Different species support different production types.
+enum ProductionType {
+  MILK
+  EGGS
+  WEIGHT
+  FEED
+  WOOL
+}
+
+enum MeasurementUnit {
+  LITRES
+  KILOGRAMS
+  COUNT
+}
+
+// Track increases and decreases in group population.
+enum MovementType {
+  BIRTH
+  PURCHASE
+  SALE
+  DEATH
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+enum HealthType {
+  OBSERVATION
+  VACCINATION
+  TREATMENT
+  CHECKUP
+}
+
+enum TaskStatus {
+  PENDING
+  SUBMITTED
+  VERIFIED
+  REJECTED
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PaymentProvider {
+  MPESA
+  STRIPE
+}
+
+// UNKNOWN means the provider outcome is uncertain.
+// It must not automatically trigger another charge.
+enum PaymentStatus {
+  INITIATING
+  PENDING
+  SUCCEEDED
+  FAILED
+  UNKNOWN
+}
+
+enum AiKind {
+  CHAT
+  DRAFT
+  REPORT
+}
+
+// ==========================================
+// 1. USER ACCOUNT
+// ==========================================
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+
+  name  String
+  email String? @unique
+  phone String? @unique
+
+  // Credentials are hashed before database storage.
+  passwordHash String?
+  pinHash      String?
+
+  phoneVerifiedAt DateTime?
+
+  // Protect accounts against repeated login attempts.
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members       FarmMember[]
+  sessions      Session[]
+  insights      AiInsight[]
+  notifications Notification[]
+
+  assignedTasks Task[] @relation("TaskAssignee")
+
+  requestedExpenses ExpenseRequest[] @relation("ExpenseRequester")
+
+  reviewedExpenses ExpenseRequest[] @relation("ExpenseReviewer")
+}
+
+// ==========================================
+// 2. AUTHENTICATION SESSION
+// ==========================================
+
+model Session {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id])
+
+  expiresAt DateTime
+
+  // Allows a JWT session to be revoked during logout.
+  revokedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+// ==========================================
+// 3. TEMPORARY OTP CHALLENGE
+// ==========================================
+
+model OtpCode {
+  id String @id @default(uuid()) @db.Uuid
+
+  phone String
+
+  // Store an HMAC digest, never the plain OTP.
+  hash String
+
+  attempts Int @default(0)
+
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([phone, createdAt])
+}
+
+// ==========================================
+// 4. FARM WORKSPACE
+// ==========================================
+
+model Farm {
+  id String @id @default(uuid()) @db.Uuid
+
+  name     String
+  location String
+  county   String?
+
+  country String @default("Kenya")
+
+  // Supports specialized and mixed farming enterprises.
+  categories Species[] @default([])
+
+  currency String @default("KES")
+  timezone String @default("Africa/Nairobi")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members     FarmMember[]
+  invitations FarmInvitation[]
+
+  animals Animal[]
+  groups  AnimalGroup[]
+
+  tasks    Task[]
+  expenses ExpenseRequest[]
+
+  activity      ActivityLog[]
+  notifications Notification[]
+
+  payments     Payment[]
+  transactions Transaction[]
+
+  insights AiInsight[]
+}
+
+// ==========================================
+// 5. FARM MEMBERSHIP
+// ==========================================
+
+// Connects users to farms using farm-specific roles.
+model FarmMember {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  userId String @db.Uuid
+
+  farm Farm @relation(fields: [farmId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  role Role
+
+  // Veterinarian access may expire automatically.
+  expiresAt DateTime?
+
+  // Revocation preserves historical membership records.
+  revokedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  // One user can only have one membership per farm.
+  @@unique([farmId, userId])
+  @@index([farmId, role])
+}
+
+// ==========================================
+// 6. FARM INVITATION
+// ==========================================
+
+model FarmInvitation {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  farm   Farm   @relation(fields: [farmId], references: [id])
+
+  phone String
+  role  Role
+
+  tokenHash String @unique
+
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([farmId, phone])
+}
+
+// ==========================================
+// 7. INDIVIDUAL ANIMAL
+// ==========================================
+
+model Animal {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  farm   Farm   @relation(fields: [farmId], references: [id])
+
+  tag     String
+  name    String
+  species Species
+  breed   String
+
+  purpose Purpose @default(OTHER)
+  sex     Sex     @default(UNKNOWN)
+
+  dateOfBirth DateTime?
+
+  // Soft deletion keeps historical records available.
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  production ProductionLog[]
+  health     HealthRecord[]
+
+  // Different farms may use identical animal tags.
+  @@unique([farmId, tag])
+  @@index([farmId, species, deletedAt])
+}
+
+// ==========================================
+// 8. HERD, FLOCK OR BATCH
+// ==========================================
+
+model AnimalGroup {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  farm   Farm   @relation(fields: [farmId], references: [id])
+
+  code    String
+  name    String
+  species Species
+  breed   String
+
+  purpose Purpose @default(OTHER)
+
+  initialCount Int
+  currentCount Int
+
+  startDate DateTime  @default(now())
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  production ProductionLog[]
+  health     HealthRecord[]
+  movements  PopulationMovement[]
+
+  @@unique([farmId, code])
+  @@index([farmId, species, deletedAt])
+}
+
+// ==========================================
+// 9. PRODUCTION RECORD
+// ==========================================
+
+model ProductionLog {
+  id String @id @default(uuid()) @db.Uuid
+
+  // Exactly one target must be populated.
+  // This is enforced by an additional SQL constraint.
+  animalId String? @db.Uuid
+  groupId  String? @db.Uuid
+
+  animal Animal?      @relation(fields: [animalId], references: [id])
+  group  AnimalGroup? @relation(fields: [groupId], references: [id])
+
+  type ProductionType
+  unit MeasurementUnit
+
+  quantity Decimal @db.Decimal(14, 3)
+
+  notes String?
+
+  recordedBy String @db.Uuid
+
+  recordedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([animalId, recordedAt])
+  @@index([groupId, recordedAt])
+}
+
+// ==========================================
+// 10. HEALTH RECORD
+// ==========================================
+
+model HealthRecord {
+  id String @id @default(uuid()) @db.Uuid
+
+  animalId String? @db.Uuid
+  groupId  String? @db.Uuid
+
+  animal Animal?      @relation(fields: [animalId], references: [id])
+  group  AnimalGroup? @relation(fields: [groupId], references: [id])
+
+  type HealthType @default(OBSERVATION)
+
+  description   String
+  affectedCount Int?
+
+  // Scheduled follow-up or vaccination date.
+  dueAt DateTime?
+
+  verifiedAt DateTime?
+  verifiedBy String?   @db.Uuid
+
+  recordedBy String @db.Uuid
+
+  createdAt DateTime @default(now())
+
+  @@index([animalId, createdAt])
+  @@index([groupId, createdAt])
+}
+
+// ==========================================
+// 11. POPULATION MOVEMENT
+// ==========================================
+
+model PopulationMovement {
+  id String @id @default(uuid()) @db.Uuid
+
+  groupId String      @db.Uuid
+  group   AnimalGroup @relation(fields: [groupId], references: [id])
+
+  type MovementType
+
+  count  Int
+  reason String?
+
+  recordedBy String @db.Uuid
+
+  recordedAt DateTime @default(now())
+
+  @@index([groupId, recordedAt])
+}
+
+// ==========================================
+// 12. WORKER TASK
+// ==========================================
+
+model Task {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  farm   Farm   @relation(fields: [farmId], references: [id])
+
+  assignedTo String @db.Uuid
+  assignee   User   @relation("TaskAssignee", fields: [assignedTo], references: [id])
+
+  title       String
+  description String?
+
+  dueAt DateTime
+
+  status TaskStatus @default(PENDING)
+
+  // Cloudinary identifier for private photo evidence.
+  proofKey String?
+
+  submittedAt DateTime?
+  reviewedAt  DateTime?
+  reviewedBy  String?   @db.Uuid
+
+  reviewNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([farmId, status])
+}
+
+// ==========================================
+// 13. EXPENSE REQUEST
+// ==========================================
+
+model ExpenseRequest {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  farm   Farm   @relation(fields: [farmId], references: [id])
+
+  requestedBy String @db.Uuid
+  requester   User   @relation("ExpenseRequester", fields: [requestedBy], references: [id])
+
+  description String
+
+  // Store currency in integer minor units.
+  // KES 2,500.00 is represented as 250000.
+  amountMinor Int
+
+  status ExpenseStatus @default(PENDING)
+
+  reviewedBy String? @db.Uuid
+  reviewer   User?   @relation("ExpenseReviewer", fields: [reviewedBy], references: [id])
+
+  reviewedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  transaction Transaction?
+
+  @@index([farmId, status])
+}
+
+// ==========================================
+// 14. ACTIVITY LOG
+// ==========================================
+
+model ActivityLog {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  farm   Farm   @relation(fields: [farmId], references: [id])
+
+  actorId String? @db.Uuid
+
+  action String
+
+  createdAt DateTime @default(now())
+
+  @@index([farmId, createdAt])
+}
+
+// ==========================================
+// 15. PERSISTENT NOTIFICATION
+// ==========================================
+
+model Notification {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  userId String @db.Uuid
+
+  farm Farm @relation(fields: [farmId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  message String
+
+  readAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([farmId, userId, readAt])
+}
+
+// ==========================================
+// 16. UNIVERSAL PAYMENT
+// ==========================================
+
+// Both Stripe and M-Pesa use this model.
+model Payment {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  farm   Farm   @relation(fields: [farmId], references: [id])
+
+  provider PaymentProvider
+
+  status PaymentStatus @default(INITIATING)
+
+  amountMinor Int
+
+  currency String @default("KES")
+
+  description String
+
+  // M-Pesa requires a phone number; Stripe does not.
+  phone String?
+
+  // Prevent duplicate requests for the same payment.
+  idempotencyKey String
+
+  // Daraja CheckoutRequestID or Stripe Checkout Session ID.
+  providerId String? @unique
+
+  merchantRequestId String?
+  checkoutUrl       String?
+
+  // Optional provider-issued receipt number.
+  receiptNumber String? @unique
+
+  verifiedAt DateTime?
+
+  requestedBy String @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transaction Transaction?
+
+  @@unique([farmId, idempotencyKey])
+  @@index([farmId, status])
+}
+
+// ==========================================
+// 17. FINANCIAL LEDGER
+// ==========================================
+
+model Transaction {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  farm   Farm   @relation(fields: [farmId], references: [id])
+
+  type   String
+  method String
+
+  amountMinor Int
+
+  currency String @default("KES")
+
+  category    String
+  description String
+
+  // Unique link prevents duplicate payment income.
+  paymentId String?  @unique @db.Uuid
+  payment   Payment? @relation(fields: [paymentId], references: [id])
+
+  // Approved operational expenses can be recorded once.
+  expenseId String?         @unique @db.Uuid
+  expense   ExpenseRequest? @relation(fields: [expenseId], references: [id])
+
+  reference String?
+
+  recordedBy String? @db.Uuid
+
+  recordedAt DateTime @default(now())
+
+  @@index([farmId, recordedAt])
+}
+
+// ==========================================
+// 18. AI-GENERATED INSIGHT
+// ==========================================
+
+model AiInsight {
+  id String @id @default(uuid()) @db.Uuid
+
+  farmId String @db.Uuid
+  userId String @db.Uuid
+
+  farm Farm @relation(fields: [farmId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  kind AiKind
+
+  // Supports AI text reports and structured JSON drafts.
+  content Json
+
+  model String
+
+  // Useful for tracking AI token consumption.
+  inputTokens  Int
+  outputTokens Int
+
+  createdAt DateTime @default(now())
+
+  @@index([farmId, userId, createdAt])
+}
