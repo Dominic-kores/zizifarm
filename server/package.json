@@ -1,0 +1,54 @@
+{
+  "name": "zizifarm-server",
+  "version": "3.1.0",
+  "description": "AI-powered livestock and poultry management API",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "build": "prisma generate",
+    "db:studio": "prisma studio",
+    "db:seed": "prisma db seed",
+    "db:validate": "prisma validate",
+    "db:migrate": "prisma migrate dev",
+    "test:unit": "node --test tests/core.unit.js",
+    "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:coverage": "npm run test:integration -- --coverage",
+    "format": "prettier --write src prisma tests"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@prisma/client": "^6.19.3",
+    "@sentry/node": "latest",
+    "africastalking": "^0.8.4",
+    "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.11.0",
+    "cors": "^2.8.6",
+    "dotenv": "^16.6.1",
+    "express": "^5.3.0",
+    "express-rate-limit": "^7.5.1",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.12.1",
+    "multer": "^2.5.0",
+    "pdfkit": "^0.17.2",
+    "socket.io": "^4.8.4",
+    "stripe": "^23.2.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "nodemon": "^3.1.14",
+    "prettier": "^3.0.0",
+    "prisma": "^6.19.3",
+    "supertest": "^7.3.2"
+  }
+}

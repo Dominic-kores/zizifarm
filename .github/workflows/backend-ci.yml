@@ -1,0 +1,100 @@
+name: Zizifarm Backend CI
+
+# Trigger automated tests on repository changes.
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: server
+
+    # Create an isolated PostgreSQL testing database.
+    services:
+      postgres:
+        image: postgres:16
+
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: zizifarm_v31_test
+
+        ports:
+          - 5432:5432
+
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    # Use testing credentials and disable external payment services.
+    env:
+      NODE_ENV: test
+      PORT: 5001
+
+      DATABASE_URL: postgresql://postgres:Kitengelasholinke254@localhost:5432/zizifarm_v31_test?schema=public
+
+      CLIENT_URL: http://localhost:5173
+
+      JWT_SECRET: ci-only-jwt-secret-not-for-production-12345
+      OTP_SECRET: ci-only-otp-secret-not-for-production-67890
+
+      SMS_MODE: console
+      SEED_DEMO_DATA: "false"
+      TRUST_PROXY: "0"
+
+      MPESA_ENABLED: "false"
+      STRIPE_ENABLED: "false"
+
+      ANTHROPIC_MODEL: claude-haiku-5-5
+
+    steps:
+      # Retrieve the repository source code.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Configure Node.js and cache npm dependencies.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Validate Prisma and prepare the testing database.
+      - name: Validate Prisma schema
+        run: npx prisma validate
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Verify migrations exist
+        run: test -d prisma/migrations
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      # Verify business logic and API functionality.
+      - name: Run backend unit tests
+        run: npm run test:unit
+
+      - name: Run backend integration tests
+        run: npm run test:integration
+
+      - name: Verify backend build
+        run: npm run build
