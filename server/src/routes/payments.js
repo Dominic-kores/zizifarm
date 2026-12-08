@@ -419,7 +419,7 @@ export async function mpesaCallback(req, res) {
 
     await activity(
       req,
-      "M-Pesa sandbox payment verified"
+      "M-Pesa payment verified"
     );
   }
 

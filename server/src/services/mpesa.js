@@ -1,7 +1,14 @@
+import { env } from "../config/env.js";
 import { fail } from "../middleware/security.js";
 
-// Sandbox URL is fixed to prevent accidental live charges.
-const BASE_URL = "https://sandbox.safaricom.co.ke";
+// Daraja environments. Sandbox is the default so that
+// live charges require an explicit MPESA_ENV=production.
+const DARAJA_URLS = {
+  sandbox: "https://sandbox.safaricom.co.ke",
+  production: "https://api.safaricom.co.ke",
+};
+
+const BASE_URL = DARAJA_URLS[env.MPESA_ENV];
 
 // Cache the OAuth access token until shortly before expiration.
 let cachedToken = null;
@@ -27,7 +34,7 @@ function mpesaConfig() {
     !config.callbackBase.startsWith("https://") ||
     config.callbackSecret.length < 32
   ) {
-    fail(503, "M-Pesa sandbox not configured");
+    fail(503, "M-Pesa not configured");
   }
 
   return config;

@@ -25,6 +25,11 @@ const schema = z.object({
     .enum(["console", "sandbox", "live"])
     .default("console"),
 
+  // Selects the Safaricom Daraja environment.
+  MPESA_ENV: z
+    .enum(["sandbox", "production"])
+    .default("sandbox"),
+
   ANTHROPIC_MODEL: z
     .literal("claude-haiku-5-5")
     .default("claude-haiku-5-5"),

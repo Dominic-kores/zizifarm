@@ -116,6 +116,7 @@ Each variable is listed in `server/.env.example`. The server checks them on star
 | `AT_USERNAME`, `AT_API_KEY` | Africa's Talking credentials |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | AI assistant |
 | `MPESA_ENABLED`, `MPESA_*` | M-Pesa Daraja configuration |
+| `MPESA_ENV` | `sandbox` (default) or `production`; selects `sandbox.safaricom.co.ke` or `api.safaricom.co.ke` |
 | `STRIPE_ENABLED`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe configuration |
 | `CLOUDINARY_*` | Task photo uploads |
 | `SENTRY_DSN` | Error tracking (optional) |
