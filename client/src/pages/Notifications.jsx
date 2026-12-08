@@ -34,8 +34,16 @@ export default function Notifications() {
         title="Notifications"
         subtitle="Stay informed about farm activities."
       >
-        <button className="btn-secondary" onClick={refresh}>
-          <RefreshCw size={17} /> Refresh
+        <button
+          className="btn-secondary"
+          onClick={refresh}
+          disabled={query.loading}
+        >
+          <RefreshCw
+            size={17}
+            className={query.loading ? "animate-spin" : ""}
+          />
+          {query.loading ? "Refreshing…" : "Refresh"}
         </button>
       </PageHeader>
 

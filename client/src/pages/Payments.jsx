@@ -154,8 +154,16 @@ export default function Payments() {
         title="Customer Payments"
         subtitle="Manage M-Pesa and Stripe collections."
       >
-        <button className="btn-secondary" onClick={refresh}>
-          <RefreshCw size={17} /> Refresh
+        <button
+          className="btn-secondary"
+          onClick={refresh}
+          disabled={payments.loading}
+        >
+          <RefreshCw
+            size={17}
+            className={payments.loading ? "animate-spin" : ""}
+          />
+          {payments.loading ? "Refreshing…" : "Refresh"}
         </button>
       </PageHeader>
 
