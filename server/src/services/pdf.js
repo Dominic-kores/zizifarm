@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 
 import { formatMoney } from "../utils/money.js";
+import { plainText } from "../utils/plainText.js";
 
 // Consistent Zizifarm document colours.
 const GREEN = "#153e2b";
@@ -345,7 +346,7 @@ export function aiPdf(farm, insight) {
       doc.font("Helvetica")
         .fontSize(11)
         .fillColor("#333333")
-        .text(insight.content.text, {
+        .text(plainText(insight.content.text), {
           lineGap: 4,
         });
 

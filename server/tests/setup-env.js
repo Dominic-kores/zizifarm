@@ -6,3 +6,6 @@ dotenv.config({ path: ".env.test", override: true });
 
 // Tests must never send real SMS, whatever the local .env says.
 process.env.SMS_MODE = "console";
+
+// Demo tools start off; individual tests turn them on.
+process.env.DEMO_TOOLS_ENABLED = "false";

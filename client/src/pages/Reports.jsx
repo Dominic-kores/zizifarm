@@ -8,6 +8,7 @@ import { useAction } from "../hooks/useAction";
 import { PageHeader, Feedback, QueryView, Empty } from "../components/UI";
 import { downloadPdf } from "../utils/download";
 import { money, dateTime } from "../utils/format";
+import { plainText } from "../utils/plainText";
 
 export default function Reports() {
   const { request } = useApp();
@@ -99,7 +100,7 @@ export default function Reports() {
                       <p className="font-semibold">AI farm analysis</p>
 
                       <p className="line-clamp-2 text-sm text-slate-500">
-                        {report.content.text}
+                        {plainText(report.content.text)}
                       </p>
 
                       <p className="mt-2 text-xs text-slate-500">

@@ -18,6 +18,7 @@ import {
 import { LEADERS, units } from "../config/livestock";
 import { readable, dateTime } from "../utils/format";
 import { downloadPdf } from "../utils/download";
+import { plainText } from "../utils/plainText";
 
 // Languages Zizi Assistant can reply in.
 const languages = [
@@ -302,7 +303,7 @@ export default function Assistant() {
           ) : (
             <>
               <div className="whitespace-pre-wrap break-words text-sm leading-7">
-                {result.content.text}
+                {plainText(result.content.text)}
               </div>
 
               {result.kind === "REPORT" && leader && (
@@ -338,7 +339,7 @@ export default function Assistant() {
                   <p className="font-semibold">{readable(item.kind)}</p>
 
                   <p className="line-clamp-3 whitespace-pre-wrap text-sm text-slate-600">
-                    {item.content.text ||
+                    {plainText(item.content.text) ||
                       `${item.content.targetName}: ${item.content.quantity} ${item.content.type}`}
                   </p>
 

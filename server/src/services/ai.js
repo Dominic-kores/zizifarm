@@ -6,6 +6,7 @@ import { db } from "../config/db.js";
 import { env } from "../config/env.js";
 
 import { farmSummary } from "./summary.js";
+import { plainText } from "../utils/plainText.js";
 
 import {
   UNITS,
@@ -67,6 +68,13 @@ Rules:
   delete data or change user permissions.
 - Never claim that a production draft has been saved.
 - Explain when information is missing.
+
+Formatting:
+- Write plain text only. Do not use Markdown.
+- No asterisks, hash signs, backticks or tables.
+- Write section titles on their own line, followed by a colon.
+- Start list items with "• " or a number like "1. ".
+- Keep paragraphs short and separated by one blank line.
 `;
 
 // Reply-language instruction added to the system prompt,
@@ -646,11 +654,13 @@ async function runAgent(req, kind, prompt, client) {
     // ======================================
 
     if (response.stop_reason === "end_turn") {
-      const text = response.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("\n")
-        .trim();
+      // Strip any Markdown the model still adds.
+      const text = plainText(
+        response.content
+          .filter((block) => block.type === "text")
+          .map((block) => block.text)
+          .join("\n")
+      );
 
       // Farm-specific responses require actual farm data.
       if (!retrievedSummary) {
