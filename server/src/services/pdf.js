@@ -104,14 +104,19 @@ export function buildPdf(title, farm, renderContent) {
       // DOCUMENT DISCLAIMER
       // ====================================
 
-      doc.font("Helvetica-Oblique")
-        .fontSize(9)
-        .fillColor(GREY)
-        .text(
-          "Zizifarm development environment. " +
-          "Payment-provider records may represent sandbox " +
-          "or test transactions, not actual settlement."
-        );
+      const livePayments =
+        process.env.MPESA_ENV === "production" &&
+        process.env.STRIPE_MODE === "live";
+
+      if (!livePayments) {
+        doc.font("Helvetica-Oblique")
+          .fontSize(9)
+          .fillColor(GREY)
+          .text(
+            "Payment-provider records may represent sandbox " +
+            "or test transactions, not actual settlement."
+          );
+      }
 
       // Finish generating the PDF.
       doc.end();

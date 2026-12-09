@@ -2,6 +2,12 @@
 // STRIPE PAYMENT VALIDATION
 // ==========================================
 
+// Read directly so these rules stay usable without the
+// full application configuration (for example in unit tests).
+function stripeLive() {
+  return process.env.STRIPE_MODE === "live";
+}
+
 // Confirm that an authenticated Stripe session matches
 // the exact payment stored in Zizifarm.
 export function stripeMatches(payment, session) {
@@ -15,11 +21,13 @@ export function stripeMatches(payment, session) {
 
     typeof session.id === "string" &&
 
-    session.id.startsWith("cs_test_") &&
+    session.id.startsWith(
+      stripeLive() ? "cs_live_" : "cs_test_"
+    ) &&
 
     session.mode === "payment" &&
 
-    session.livemode === false &&
+    session.livemode === stripeLive() &&
 
     session.payment_status === "paid" &&
 

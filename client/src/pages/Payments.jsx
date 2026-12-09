@@ -25,6 +25,10 @@ import {
 import { money, dateTime } from "../utils/format";
 import { downloadPdf } from "../utils/download";
 
+// Set VITE_PAYMENTS_MODE=live only when the backend
+// uses MPESA_ENV=production and STRIPE_MODE=live.
+const LIVE_PAYMENTS = import.meta.env.VITE_PAYMENTS_MODE === "live";
+
 const initial = {
   amount: "",
   description: "",
@@ -167,10 +171,12 @@ export default function Payments() {
         </button>
       </PageHeader>
 
-      <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
-        M-Pesa sandbox and Stripe test mode only.
-        Do not use real customer funds.
-      </p>
+      {!LIVE_PAYMENTS && (
+        <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+          M-Pesa sandbox and Stripe test mode only.
+          Do not use real customer funds.
+        </p>
+      )}
 
       <Feedback error={action.error} message={action.message} />
 
@@ -233,7 +239,11 @@ export default function Payments() {
           </Field>
 
           {provider === "MPESA" && (
-            <Field label="Daraja test phone number">
+            <Field
+              label={LIVE_PAYMENTS
+                ? "M-Pesa phone number"
+                : "Daraja test phone number"}
+            >
               <input
                 type="tel"
                 className="field"

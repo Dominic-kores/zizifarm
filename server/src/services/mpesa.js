@@ -198,13 +198,19 @@ export async function initiateMpesa(payment) {
     {
       ...credentials(),
 
-      TransactionType: "CustomerPayBillOnline",
+      TransactionType:
+        env.MPESA_TRANSACTION_TYPE === "till"
+          ? "CustomerBuyGoodsOnline"
+          : "CustomerPayBillOnline",
 
       Amount: payment.amountMinor / 100,
 
       PartyA: phone,
 
-      PartyB: config.shortcode,
+      PartyB:
+        env.MPESA_TRANSACTION_TYPE === "till"
+          ? env.MPESA_TILL_NUMBER
+          : config.shortcode,
 
       PhoneNumber: phone,
 

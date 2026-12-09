@@ -6,6 +6,7 @@ import rateLimit from "express-rate-limit";
 import { timingSafeEqual } from "node:crypto";
 
 import { db } from "../config/db.js";
+import { env } from "../config/env.js";
 
 import { activity } from "../services/activity.js";
 
@@ -76,7 +77,7 @@ router.post(
       ...input
     } = req.input;
 
-    // Application-specific sandbox payment limit.
+    // Application-specific per-payment limit (KES 150,000).
     if (amount > 15000000) {
       fail(400, "M-Pesa amount exceeds application limit");
     }
@@ -233,10 +234,10 @@ export async function stripeWebhook(req, res) {
     });
   }
 
-  // Never process live events in this test-only backend.
-  if (event.livemode) {
+  // Only process events from the configured Stripe mode.
+  if (event.livemode !== (env.STRIPE_MODE === "live")) {
     return res.status(400).json({
-      message: "Live payments are not supported",
+      message: "Stripe event mode does not match configuration",
     });
   }
 

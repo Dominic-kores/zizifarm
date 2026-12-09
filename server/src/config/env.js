@@ -30,6 +30,20 @@ const schema = z.object({
     .enum(["sandbox", "production"])
     .default("sandbox"),
 
+  // Paybill uses MPESA_SHORTCODE as the receiving account.
+  // Till (Buy Goods) sends money to MPESA_TILL_NUMBER, while
+  // MPESA_SHORTCODE holds the store number used for the password.
+  MPESA_TRANSACTION_TYPE: z
+    .enum(["paybill", "till"])
+    .default("paybill"),
+
+  MPESA_TILL_NUMBER: z.string().optional(),
+
+  // Live mode accepts real card payments.
+  STRIPE_MODE: z
+    .enum(["test", "live"])
+    .default("test"),
+
   ANTHROPIC_MODEL: z
     .literal("claude-haiku-5-5")
     .default("claude-haiku-5-5"),
@@ -50,6 +64,16 @@ if (
 ) {
   throw new Error(
     "Production requires a configured SMS provider"
+  );
+}
+
+// A till payment needs the till number that receives the money.
+if (
+  env.MPESA_TRANSACTION_TYPE === "till" &&
+  !env.MPESA_TILL_NUMBER
+) {
+  throw new Error(
+    "MPESA_TILL_NUMBER is required when MPESA_TRANSACTION_TYPE=till"
   );
 }
 

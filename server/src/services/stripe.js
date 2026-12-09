@@ -11,12 +11,16 @@ import { fail } from "../middleware/security.js";
 export function stripeClient() {
   const key = process.env.STRIPE_SECRET_KEY;
 
-  // Restrict the capstone to Stripe test-mode credentials.
+  // The key must match STRIPE_MODE so a test key is never
+  // used for live payments, or a live key during testing.
+  const prefix =
+    env.STRIPE_MODE === "live" ? "sk_live_" : "sk_test_";
+
   if (
     process.env.STRIPE_ENABLED !== "true" ||
-    !key?.startsWith("sk_test_")
+    !key?.startsWith(prefix)
   ) {
-    fail(503, "Stripe test mode unavailable");
+    fail(503, "Stripe unavailable");
   }
 
   return new Stripe(key, {
