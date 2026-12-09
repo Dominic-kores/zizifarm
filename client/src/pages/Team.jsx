@@ -26,6 +26,7 @@ export default function Team() {
   const action = useAction();
 
   const [invitation, setInvitation] = useState("");
+  const [smsSent, setSmsSent] = useState(false);
 
   const base = `/farms/${farmId}`;
   const members = useQuery(`${base}/members`);
@@ -78,7 +79,10 @@ export default function Team() {
               body: values,
             });
           }}
-          onSuccess={(result) => setInvitation(result.token)}
+          onSuccess={(result) => {
+            setInvitation(result.token);
+            setSmsSent(!!result.smsSent);
+          }}
           submitLabel="Create invitation"
         />
       )}
@@ -89,8 +93,12 @@ export default function Team() {
           <h2 className="section-title">Invitation created</h2>
 
           <p className="text-sm">
-            Share this token privately with the invited person.
-            It expires after 24 hours.
+            {smsSent
+              ? "The token was sent by SMS to the invited phone. " +
+                "You can also share it below if it doesn't arrive."
+              : "The SMS could not be sent. Share this token " +
+                "privately with the invited person."}
+            {" "}It expires after 24 hours.
           </p>
 
           <textarea

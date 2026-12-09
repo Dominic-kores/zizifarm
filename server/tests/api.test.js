@@ -152,6 +152,34 @@ describe("Farm isolation and roles", () => {
     expect(response.status).toBe(403);
   });
 
+  test("Owner invitation is texted to the invited phone", async () => {
+    const logs = [];
+    const original = console.log;
+    console.log = (...args) => logs.push(args.join(" "));
+
+    let response;
+
+    try {
+      response = await request(app)
+        .post(`${base}/invitations`)
+        .set("Authorization", bearer(fixture.owner))
+        .send({ phone: "0712000111", role: "WORKER" });
+    } finally {
+      console.log = original;
+    }
+
+    expect(response.status).toBe(201);
+    expect(response.body.token).toMatch(/^[a-f0-9]{64}$/);
+    expect(response.body.smsSent).toBe(true);
+
+    // Console SMS mode logs the message instead of sending it.
+    const sms = logs.find((line) => line.includes("[LOCAL INVITE]"));
+
+    expect(sms).toContain("+254712000111");
+    expect(sms).toContain(response.body.token);
+    expect(sms).toContain("Automated Test Farm");
+  });
+
   test("Worker cannot create an animal", async () => {
     const response = await request(app)
       .post(`${base}/animals`)

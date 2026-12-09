@@ -2,11 +2,11 @@ import AfricaTalking from "africastalking";
 
 import { env } from "../config/env.js";
 
-// Send a six-digit temporary verification code.
-export async function sendOtp(phone, code) {
-  // Development mode avoids external SMS charges.
+// Send one SMS through Africa's Talking.
+// In console mode the message is only logged (no charges).
+export async function sendSms(phone, message, logLabel = "SMS") {
   if (env.SMS_MODE === "console") {
-    console.log(`[LOCAL OTP] ${phone}: ${code}`);
+    console.log(`[LOCAL ${logLabel}] ${phone}: ${message}`);
 
     return;
   }
@@ -30,10 +30,7 @@ export async function sendOtp(phone, code) {
 
   const result = await client.SMS.send({
     to: [phone],
-
-    message:
-      `Your Zizifarm verification code is ${code}. ` +
-      "It expires in five minutes.",
+    message,
   });
 
   const recipients =
@@ -49,4 +46,26 @@ export async function sendOtp(phone, code) {
   if (!accepted) {
     throw new Error("SMS provider rejected request");
   }
+}
+
+// Send a six-digit temporary verification code.
+export function sendOtp(phone, code) {
+  return sendSms(
+    phone,
+    `Your Zizifarm verification code is ${code}. ` +
+      "It expires in five minutes.",
+    "OTP"
+  );
+}
+
+// Send a farm invitation token to the invited phone.
+export function sendInvitation(phone, { farmName, role, token }) {
+  return sendSms(
+    phone,
+    `You're invited to join ${farmName} on Zizifarm as ` +
+      `${role.toLowerCase()}. Sign up with this number, then ` +
+      `paste this token under "Join an existing farm": ${token} ` +
+      "(expires in 24 hours)",
+    "INVITE"
+  );
 }

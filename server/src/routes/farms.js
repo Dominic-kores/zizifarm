@@ -10,6 +10,7 @@ import { db } from "../config/db.js";
 import { SPECIES } from "../config/livestock.js";
 
 import { activity } from "../services/activity.js";
+import { sendInvitation } from "../services/sms.js";
 
 import {
   authenticate,
@@ -317,8 +318,28 @@ router.post(
 
     await activity(req, "Farm invitation created");
 
-    // The owner shares this token privately with the worker.
-    res.status(201).json({ token });
+    // Text the token to the invited phone. If SMS fails, the
+    // invitation still exists and the owner can share it manually.
+    let smsSent = false;
+
+    try {
+      const farm = await db.farm.findUnique({
+        where: { id: req.farmId },
+        select: { name: true },
+      });
+
+      await sendInvitation(req.input.phone, {
+        farmName: farm.name,
+        role: req.input.role,
+        token,
+      });
+
+      smsSent = true;
+    } catch (error) {
+      console.error("Invitation SMS failed", error.message);
+    }
+
+    res.status(201).json({ token, smsSent });
   }
 );
 
