@@ -9,6 +9,7 @@ import { db } from "../config/db.js";
 import { env } from "../config/env.js";
 
 import { activity } from "../services/activity.js";
+import { financeAlerts } from "../services/financeTrends.js";
 
 import {
   authenticate,
@@ -205,6 +206,8 @@ router.post(
         req,
         `${payment.provider} payment verified`
       );
+
+      await financeAlerts(req);
     }
 
     res.json(result.payment);
@@ -298,6 +301,8 @@ export async function stripeWebhook(req, res) {
         req,
         "Stripe test payment verified"
       );
+
+      await financeAlerts(req);
     }
   }
 
@@ -428,6 +433,8 @@ export async function mpesaCallback(req, res) {
       req,
       "M-Pesa payment verified"
     );
+
+    await financeAlerts(req);
   }
 
   // Save optional receipt metadata only after verification.

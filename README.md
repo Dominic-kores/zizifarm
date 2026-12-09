@@ -36,6 +36,8 @@ Zizifarm is a full-stack, AI-powered farm management application designed to emp
 - **Payment Integration:** M-Pesa STK Push and Stripe Checkout.
 - **Bilingual AI Assistant:** Interact with Anthropic Claude in English and Kiswahili.
 - **AI Smart Records:** Convert natural-language inputs into structured production records.
+- **AI Sales & Expenses:** Type a sale or purchase in English or Kiswahili; Claude drafts the Finance record and any herd-count change, saved only after the user confirms.
+- **Finance Change Alerts:** Compare the last 30 days of sales and spending with the 30 days before, and notify owners and managers of big swings.
 - **PDF Reporting:** Generate farm reports, financial statements and payment receipts.
 - **Real-Time Notifications:** Receive farm activity updates through Socket.IO.
 - **Security:** JWT authentication, OTP verification and farm-specific permissions.
@@ -111,6 +113,8 @@ Zizifarm integrates Anthropic Claude to provide intelligent and accessible farm 
 
 - Bilingual farm assistance.
 - Natural-language production record extraction.
+- Natural-language sales and expense drafts, with herd counts updated on confirmation.
+- Detection of notable changes in sales and expenditure, in reports and notifications.
 - Farm performance analysis.
 - Intelligent recommendations.
 - AI-generated farm reports.

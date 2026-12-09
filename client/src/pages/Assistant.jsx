@@ -16,7 +16,7 @@ import {
 } from "../components/UI";
 
 import { LEADERS, units } from "../config/livestock";
-import { readable, dateTime } from "../utils/format";
+import { readable, dateTime, money } from "../utils/format";
 import { downloadPdf } from "../utils/download";
 import { plainText } from "../utils/plainText";
 
@@ -45,6 +45,11 @@ const examples = {
       "Generate a weekly farm performance report.",
       "Analyse production, expenses and worker tasks.",
     ],
+    finance: [
+      "Sold 2 goats to Kamau for 15,000 by M-Pesa QJK7XX12.",
+      "Bought 3 bags of dairy meal for 4,800 cash.",
+      "Sold 10 trays of eggs for 4,000 cash.",
+    ],
   },
 
   sw: {
@@ -61,6 +66,11 @@ const examples = {
     report: [
       "Andaa ripoti ya utendaji wa shamba wiki hii.",
       "Changanua uzalishaji, matumizi na kazi za wafanyakazi.",
+    ],
+    finance: [
+      "Nimeuza mbuzi 2 kwa Kamau kwa 15,000 kwa M-Pesa.",
+      "Nimenunua magunia 3 ya chakula cha ng'ombe kwa 4,800 taslimu.",
+      "Nimeuza trei 10 za mayai kwa 4,000 taslimu.",
     ],
   },
 };
@@ -95,9 +105,23 @@ export default function Assistant() {
     ? [
         ["chat", "Farm Assistant"],
         ["extract", "Smart Records"],
+        ["finance", "Sales & Expenses"],
         ["report", "Farm Report"],
       ]
-    : [["extract", "Smart Records"]];
+    : [
+        ["extract", "Smart Records"],
+        ["finance", "Sales & Expenses"],
+      ];
+
+  // Each mode's backend endpoint.
+  const endpoints = {
+    chat: "chat",
+    extract: "extract",
+    finance: "extract-finance",
+    report: "report",
+  };
+
+  const financeDraft = result?.content?.draftType === "FINANCE";
 
   // Generate an AI response through the authorized backend endpoint.
   async function generate(event) {
@@ -107,7 +131,7 @@ export default function Assistant() {
     setConfirmed(false);
 
     const response = await action.run(
-      () => request(`${base}/${mode}`, {
+      () => request(`${base}/${endpoints[mode]}`, {
         method: "POST",
         body: { prompt, language },
       }),
@@ -142,6 +166,34 @@ export default function Assistant() {
         }
       ),
       { success: "Production record saved" }
+    );
+
+    if (response.ok) setConfirmed(true);
+  }
+
+  // Save a sales or expense draft only after human confirmation.
+  // The server applies the stored, validated draft, not form values.
+  async function confirmFinance() {
+    if (!financeDraft || confirmed) return;
+
+    const draft = result.content;
+
+    const what = draft.action === "EXPENSE_REQUEST"
+      ? "send this expense request to the owner"
+      : `record this ${draft.type === "INCOME" ? "sale" : "expense"}` +
+        (draft.livestock ? " and update the herd count" : "");
+
+    if (!window.confirm(`Confirm that you want to ${what}?`)) return;
+
+    const response = await action.run(
+      () => request(`${base}/drafts/${result.id}/confirm`, {
+        method: "POST",
+      }),
+      {
+        success: draft.action === "EXPENSE_REQUEST"
+          ? "Expense request sent for approval"
+          : "Saved to Finance",
+      }
     );
 
     if (response.ok) setConfirmed(true);
@@ -267,7 +319,68 @@ export default function Assistant() {
         <section className="panel space-y-4">
           <h2 className="section-title">AI-generated response</h2>
 
-          {result.kind === "DRAFT" ? (
+          {financeDraft ? (
+            <>
+              <p className="rounded-xl bg-amber-50 p-3 text-sm">
+                {result.content.action === "EXPENSE_REQUEST"
+                  ? "Review this draft. Confirming sends an expense " +
+                    "request to the owner for approval."
+                  : "Review this draft. Nothing has been saved to " +
+                    "Finance yet."}
+              </p>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  [
+                    "Record",
+                    result.content.action === "EXPENSE_REQUEST"
+                      ? "Expense request"
+                      : result.content.type === "INCOME"
+                        ? "Sale (income)"
+                        : "Expense",
+                  ],
+                  ["Amount", money(result.content.amountMinor)],
+                  ["Category", result.content.category],
+                  ["Description", result.content.description],
+                  ...(result.content.action === "TRANSACTION"
+                    ? [
+                        ["Payment method", readable(result.content.method)],
+                        ["Reference", result.content.reference || "None"],
+                      ]
+                    : []),
+                  ...(result.content.livestock
+                    ? [[
+                        "Herd change",
+                        `${result.content.livestock.movement === "SALE"
+                          ? "−" : "+"}${result.content.livestock.count} ` +
+                          `${result.content.livestock.targetName} ` +
+                          `(${result.content.livestock.identifier})`,
+                      ]]
+                    : []),
+                ].map(([label, value]) => (
+                  <article key={label} className="rounded-xl border p-3">
+                    <p className="text-xs text-slate-500">{label}</p>
+                    <p className="mt-1 font-semibold">{value}</p>
+                  </article>
+                ))}
+              </div>
+
+              {result.content.note && (
+                <p className="text-sm text-slate-600">
+                  {result.content.note}
+                </p>
+              )}
+
+              <button
+                className="btn"
+                disabled={action.busy || confirmed}
+                onClick={confirmFinance}
+              >
+                <CheckCircle2 size={18} />
+                {confirmed ? "Saved" : "Confirm and save"}
+              </button>
+            </>
+          ) : result.kind === "DRAFT" ? (
             <>
               <p className="rounded-xl bg-amber-50 p-3 text-sm">
                 Review this draft. No production record has been saved yet.
@@ -340,7 +453,12 @@ export default function Assistant() {
 
                   <p className="line-clamp-3 whitespace-pre-wrap text-sm text-slate-600">
                     {plainText(item.content.text) ||
-                      `${item.content.targetName}: ${item.content.quantity} ${item.content.type}`}
+                      (item.content.draftType === "FINANCE"
+                        ? `${item.content.type === "INCOME" ? "Sale" : "Expense"}: ` +
+                          `${money(item.content.amountMinor)} · ` +
+                          `${item.content.description}` +
+                          (item.content.confirmedAt ? " (saved)" : " (not saved)")
+                        : `${item.content.targetName}: ${item.content.quantity} ${item.content.type}`)}
                   </p>
 
                   <p className="text-xs text-slate-500">

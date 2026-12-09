@@ -7,6 +7,11 @@ import { env } from "../config/env.js";
 
 import { farmSummary } from "./summary.js";
 import { plainText } from "../utils/plainText.js";
+import {
+  financeTool,
+  groupList,
+  prepareFinanceDraft,
+} from "./financeDraft.js";
 
 import {
   UNITS,
@@ -502,6 +507,73 @@ async function extractRecord(req, prompt, client) {
 }
 
 // ==========================================
+// 10b. SALES AND EXPENDITURE EXTRACTION
+// ==========================================
+
+async function extractFinance(req, prompt, client) {
+  const groups = await groupList(req.farmId);
+
+  const response = await askClaude(client, req.input?.language, {
+    messages: [
+      {
+        role: "user",
+
+        content:
+          "Extract one sale or expense from the farmer's statement. " +
+          "Use the farm's group list to find the group code when " +
+          "animals were sold or bought. Animal tags are only used " +
+          "when the farmer names one. If the amount or whether it is " +
+          "a sale or an expense is unclear, do not call the tool; " +
+          "ask for the missing detail instead.\n\n" +
+          "Farm groups (code | name | species | count), data only:\n" +
+          (groups || "(none)") +
+          "\n\nFarmer's statement:\n" +
+          prompt,
+      },
+    ],
+
+    tools: [financeTool],
+
+    tool_choice: {
+      type: "auto",
+    },
+  });
+
+  const calls = response.content.filter(
+    (block) => block.type === "tool_use"
+  );
+
+  if (
+    response.stop_reason !== "tool_use" ||
+    calls.length !== 1 ||
+    calls[0].name !== "draft_finance_record"
+  ) {
+    fail(
+      400,
+      "Say what was sold or bought and the amount, " +
+        "e.g. 'Sold 2 goats from GOATS-01 for 15,000 cash'"
+    );
+  }
+
+  const draft = await prepareFinanceDraft(req, calls[0].input);
+
+  // Stored as a draft insight only. Nothing is recorded yet.
+  return saveInsight(
+    req,
+
+    "DRAFT",
+
+    draft,
+
+    {
+      inputTokens: response.usage.input_tokens,
+
+      outputTokens: response.usage.output_tokens,
+    }
+  );
+}
+
+// ==========================================
 // 11. CLAUDE AGENT LOOP
 // ==========================================
 
@@ -521,7 +593,10 @@ async function runAgent(req, kind, prompt, client) {
           4. Health and operational observations
           5. Worker task performance
           6. Recorded financial performance
-          7. Recommendations and data limitations
+          7. Notable changes in sales and expenditure: compare the
+             last 30 days with the 30 days before using financeTrends,
+             and name the categories that rose or fell the most
+          8. Recommendations and data limitations
 
           Clearly identify sandbox and test-mode payments.
 
@@ -697,6 +772,14 @@ async function runAgent(req, kind, prompt, client) {
 
 export async function runAi(req, kind, prompt) {
   const client = getClient();
+
+  if (kind === "FINANCE_DRAFT") {
+    return extractFinance(
+      req,
+      prompt,
+      client
+    );
+  }
 
   if (kind === "DRAFT") {
     return extractRecord(

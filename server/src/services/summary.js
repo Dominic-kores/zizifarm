@@ -8,6 +8,8 @@ import {
   financialSummary,
 } from "./finance.js";
 
+import { financeTrends } from "./financeTrends.js";
+
 // Generate current population and recent operational statistics.
 export async function farmSummary(farmId) {
   // Use a rolling seven-day reporting period.
@@ -28,6 +30,7 @@ export async function farmSummary(farmId) {
     healthDatesDue,
     finances,
     kept,
+    trends,
   ] = await Promise.all([
 
     // --------------------------------------
@@ -191,6 +194,13 @@ export async function farmSummary(farmId) {
     ),
 
     farmSpecies(farmId),
+
+    // --------------------------------------
+    // SALES AND EXPENDITURE: LAST 30 DAYS
+    // VERSUS THE 30 DAYS BEFORE
+    // --------------------------------------
+
+    financeTrends(farmId),
   ]);
 
   // Return every species the farm keeps, even before any are
@@ -269,5 +279,7 @@ export async function farmSummary(farmId) {
     },
 
     finances,
+
+    financeTrends: trends,
   };
 }

@@ -9,6 +9,8 @@ import {
   financialSummary,
 } from "../services/finance.js";
 
+import { financeAlerts } from "../services/financeTrends.js";
+
 import {
   authenticate,
   permit,
@@ -80,6 +82,8 @@ router.post(
       req,
       "Financial transaction recorded"
     );
+
+    await financeAlerts(req);
 
     res.status(201).json(transaction);
   }
@@ -154,6 +158,8 @@ router.post(
     });
 
     await activity(req, "Expense payment recorded");
+
+    await financeAlerts(req);
 
     res.status(201).json(transaction);
   }
