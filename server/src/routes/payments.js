@@ -363,6 +363,12 @@ export async function mpesaCallback(req, res) {
     }).optional(),
   }).parse(req.body?.Body?.stkCallback);
 
+  console.log(
+    "M-Pesa callback received",
+    paymentId,
+    "ResultCode:", callback.ResultCode
+  );
+
   const payment = await db.payment.findFirst({
     where: {
       id: paymentId,

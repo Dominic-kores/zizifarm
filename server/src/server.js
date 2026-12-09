@@ -117,7 +117,8 @@ async function startServer() {
         );
 
         console.log(
-          "Payment environment: TEST ONLY"
+          `Payments: M-Pesa ${env.MPESA_ENV}, ` +
+          `Stripe ${env.STRIPE_MODE}`
         );
       }
     );

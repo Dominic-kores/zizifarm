@@ -187,7 +187,9 @@ app.get("/api/health", async (req, res) => {
 
     database: "connected",
 
-    paymentMode: "test",
+    mpesa: env.MPESA_ENV,
+
+    stripe: env.STRIPE_MODE,
 
     aiModel: env.ANTHROPIC_MODEL,
 

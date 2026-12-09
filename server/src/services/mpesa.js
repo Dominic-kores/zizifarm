@@ -166,6 +166,15 @@ async function post(path, payload) {
   const data = await response.json();
 
   if (!response.ok) {
+    // Daraja explains rejections in errorCode / errorMessage.
+    console.error(
+      "Daraja request failed",
+      path,
+      response.status,
+      data?.errorCode,
+      data?.errorMessage
+    );
+
     throw new Error("Daraja API request failed");
   }
 

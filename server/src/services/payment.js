@@ -311,6 +311,14 @@ export async function reconcilePayment(
 
     verified = mpesaMatches(payment, result);
 
+    // Record Safaricom's answer (no credentials or phone numbers).
+    console.log(
+      "M-Pesa status query",
+      payment.id,
+      "ResultCode:", result.ResultCode,
+      "ResultDesc:", result.ResultDesc
+    );
+
     // Recognized unsuccessful outcomes.
     // Other responses remain unresolved rather than
     // incorrectly marking payment as successful.
