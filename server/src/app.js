@@ -191,6 +191,8 @@ app.get("/api/health", async (req, res) => {
 
     stripe: env.STRIPE_MODE,
 
+    demoTools: env.DEMO_TOOLS_ENABLED === "true",
+
     aiModel: env.ANTHROPIC_MODEL,
 
     integrations: {

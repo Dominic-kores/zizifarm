@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy } from "lucide-react";
+import { Copy, UserPlus } from "lucide-react";
 
 import { useApp } from "../context/AppContext";
 import { useFarm } from "../context/FarmContext";
@@ -27,9 +27,23 @@ export default function Team() {
 
   const [invitation, setInvitation] = useState("");
   const [smsSent, setSmsSent] = useState(false);
+  const [demoWorker, setDemoWorker] = useState(null);
 
   const base = `/farms/${farmId}`;
   const members = useQuery(`${base}/members`);
+
+  // The server reports whether demo tools are turned on.
+  const health = useQuery(role === "OWNER" ? "/health" : null);
+  const demoTools = !!health.data?.demoTools;
+
+  async function addDemoWorker() {
+    const result = await action.run(
+      () => request(`${base}/demo-worker`, { method: "POST" }),
+      { success: "Demo worker ready" }
+    );
+
+    if (result.ok) setDemoWorker(result.data);
+  }
 
   // Modify or revoke a member's farm-specific access.
   async function changeRole(member, newRole) {
@@ -85,6 +99,52 @@ export default function Team() {
           }}
           submitLabel="Create invitation"
         />
+      )}
+
+      {/* Owner-only demo worker, shown when demo tools are on. */}
+      {role === "OWNER" && demoTools && (
+        <section className="panel space-y-3">
+          <h2 className="section-title">Demo worker</h2>
+
+          <p className="text-sm text-slate-600">
+            Add a worker with an email login and two sample tasks
+            to showcase the Remote Owner flow. No SMS needed.
+            Clicking again creates a new password.
+          </p>
+
+          <button
+            className="btn"
+            disabled={action.busy}
+            onClick={addDemoWorker}
+          >
+            <UserPlus size={16} /> Add demo worker
+          </button>
+
+          {demoWorker && (
+            <div className="rounded-xl bg-green-50 p-4 text-sm
+              text-green-900 space-y-1">
+              <p>
+                Log in with <strong>email</strong> in a private
+                window or on another device:
+              </p>
+              <p>Email: <code>{demoWorker.email}</code></p>
+              <p>Password: <code>{demoWorker.password}</code></p>
+
+              <button
+                className="btn-secondary mt-2"
+                onClick={() => action.run(
+                  () => navigator.clipboard.writeText(
+                    `Email: ${demoWorker.email}\n` +
+                    `Password: ${demoWorker.password}`
+                  ),
+                  { success: "Login details copied", reload: false }
+                )}
+              >
+                <Copy size={16} /> Copy login details
+              </button>
+            </div>
+          )}
+        </section>
       )}
 
       {/* Display the generated temporary invitation token. */}

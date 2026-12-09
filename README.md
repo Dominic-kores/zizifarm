@@ -120,6 +120,7 @@ Each variable is listed in `server/.env.example`. The server checks them on star
 | `STRIPE_ENABLED`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe configuration |
 | `CLOUDINARY_*` | Task photo uploads |
 | `SENTRY_DSN` | Error tracking (optional) |
+| `DEMO_TOOLS_ENABLED` | `true` shows the owner-only **Add demo worker** button on Farm Team (email-login worker with two sample tasks). Keep `false` on real farms. |
 | `SEED_DEMO_DATA` | Allows `npm run db:seed` to run |
 | `TRUST_PROXY` | Number of proxies in front of the API, used for correct client IPs and rate limiting |
 

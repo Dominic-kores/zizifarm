@@ -11,6 +11,7 @@ import request from "supertest";
 import app from "../src/app.js";
 
 import { db } from "../src/config/db.js";
+import { env } from "../src/config/env.js";
 
 import {
   createFixture,
@@ -178,6 +179,78 @@ describe("Farm isolation and roles", () => {
     expect(sms).toContain("+254712000111");
     expect(sms).toContain(response.body.token);
     expect(sms).toContain("Automated Test Farm");
+  });
+
+  test("Demo worker endpoint is off by default", async () => {
+    const response = await request(app)
+      .post(`${base}/demo-worker`)
+      .set("Authorization", bearer(fixture.owner));
+
+    expect(response.status).toBe(404);
+  });
+
+  test("Owner can add a demo worker who can log in", async () => {
+    env.DEMO_TOOLS_ENABLED = "true";
+
+    let demo;
+
+    try {
+      // Only owners may add demo workers.
+      const denied = await request(app)
+        .post(`${base}/demo-worker`)
+        .set("Authorization", bearer(fixture.worker));
+
+      expect(denied.status).toBe(403);
+
+      const response = await request(app)
+        .post(`${base}/demo-worker`)
+        .set("Authorization", bearer(fixture.owner));
+
+      expect(response.status).toBe(201);
+      expect(response.body.tasksCreated).toBe(2);
+
+      demo = await db.user.findUnique({
+        where: { email: response.body.email },
+      });
+
+      const login = await request(app)
+        .post("/api/auth/login")
+        .send({
+          email: response.body.email,
+          password: response.body.password,
+        });
+
+      expect(login.status).toBe(200);
+
+      const member = await db.farmMember.findUnique({
+        where: {
+          farmId_userId: {
+            farmId: fixture.farm.id,
+            userId: demo.id,
+          },
+        },
+      });
+
+      expect(member.role).toBe("WORKER");
+
+      // A second click resets the password without duplicating tasks.
+      const again = await request(app)
+        .post(`${base}/demo-worker`)
+        .set("Authorization", bearer(fixture.owner));
+
+      expect(again.status).toBe(201);
+      expect(again.body.tasksCreated).toBe(0);
+      expect(again.body.password).not.toBe(response.body.password);
+    } finally {
+      env.DEMO_TOOLS_ENABLED = "false";
+
+      if (demo) {
+        await db.task.deleteMany({ where: { assignedTo: demo.id } });
+        await db.session.deleteMany({ where: { userId: demo.id } });
+        await db.farmMember.deleteMany({ where: { userId: demo.id } });
+        await db.user.delete({ where: { id: demo.id } });
+      }
+    }
   });
 
   test("Worker cannot create an animal", async () => {

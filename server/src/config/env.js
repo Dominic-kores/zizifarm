@@ -39,6 +39,11 @@ const schema = z.object({
 
   MPESA_TILL_NUMBER: z.string().optional(),
 
+  // Enables the owner-only "Add demo worker" button.
+  DEMO_TOOLS_ENABLED: z
+    .enum(["true", "false"])
+    .default("false"),
+
   // Live mode accepts real card payments.
   STRIPE_MODE: z
     .enum(["test", "live"])

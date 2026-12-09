@@ -11,6 +11,8 @@ import { SPECIES } from "../config/livestock.js";
 
 import { activity } from "../services/activity.js";
 import { sendInvitation } from "../services/sms.js";
+import { ensureDemoWorker } from "../services/demoWorker.js";
+import { env } from "../config/env.js";
 
 import {
   authenticate,
@@ -340,6 +342,31 @@ router.post(
     }
 
     res.status(201).json({ token, smsSent });
+  }
+);
+
+// ==========================================
+// ADD DEMO WORKER (SHOWCASE ONLY)
+// ==========================================
+
+// Disabled unless DEMO_TOOLS_ENABLED=true, so fake workers
+// cannot be added to real farms by accident.
+router.post(
+  "/:farmId/demo-worker",
+
+  permit("OWNER"),
+
+  async (req, res) => {
+    if (env.DEMO_TOOLS_ENABLED !== "true") {
+      fail(404, "Demo tools are turned off");
+    }
+
+    const worker = await ensureDemoWorker({
+      farmId: req.farmId,
+      actorId: req.user.id,
+    });
+
+    res.status(201).json(worker);
   }
 );
 
