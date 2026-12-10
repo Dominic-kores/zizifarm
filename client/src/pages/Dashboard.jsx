@@ -24,6 +24,7 @@ import {
   productionTypes,
 } from "../config/livestock";
 import { money, number, farmPath, dateTime } from "../utils/format";
+import { feedColours } from "../config/feeds";
 
 // Cumulative production types shown on the dashboard.
 const TYPES = [
@@ -59,9 +60,32 @@ function ProductionSection({ trends, types }) {
 
   const type = types.find((item) => item.value === selected) || types[0];
 
+  // Feed columns are stacked by feed type, largest feed at the bottom.
+  const stacked = type.value === "FEED";
+
+  const feedTotals = {};
+
+  for (const day of trends.daily) {
+    for (const [feed, kg] of Object.entries(day.feedByType || {})) {
+      feedTotals[feed] = (feedTotals[feed] || 0) + kg;
+    }
+  }
+
+  const feeds = Object.keys(feedTotals).sort(
+    (a, b) => feedTotals[b] - feedTotals[a]
+  );
+
+  const colours = feedColours(feeds);
+
   const chartData = trends.daily.map((day) => ({
     date: shortDate(day.date),
     value: day[type.value],
+    // Missing feeds stay null so the tooltip leaves them out.
+    ...(stacked
+      ? Object.fromEntries(
+          feeds.map((feed) => [feed, day.feedByType?.[feed] ?? null])
+        )
+      : {}),
   }));
 
   const species = trends.bySpecies
@@ -120,10 +144,32 @@ function ProductionSection({ trends, types }) {
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="date" tick={{ fontSize: 12 }} />
                 <YAxis allowDecimals={type.value !== "EGGS"} />
-                <Tooltip
-                  formatter={(value) => [`${number(value)} ${type.unit}`, type.label]}
-                />
-                <Bar dataKey="value" name={type.label} fill="#153e2b" radius={[4, 4, 0, 0]} />
+                {stacked && feeds.length ? (
+                  <>
+                    <Tooltip
+                      cursor={{ fill: "#f1f5f9" }}
+                      formatter={(value, name) => [`${number(value)} kg`, name]}
+                    />
+                    <Legend />
+                    {feeds.map((feed, index) => (
+                      <Bar
+                        key={feed}
+                        dataKey={feed}
+                        name={feed}
+                        stackId="feed"
+                        fill={colours[feed]}
+                        radius={index === feeds.length - 1 ? [4, 4, 0, 0] : 0}
+                      />
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    <Tooltip
+                      formatter={(value) => [`${number(value)} ${type.unit}`, type.label]}
+                    />
+                    <Bar dataKey="value" name={type.label} fill="#153e2b" radius={[4, 4, 0, 0]} />
+                  </>
+                )}
               </BarChart>
             </ResponsiveContainer>
           </div>

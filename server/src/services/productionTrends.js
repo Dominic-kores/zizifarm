@@ -2,6 +2,8 @@ import { Prisma } from "@prisma/client";
 
 import { db } from "../config/db.js";
 
+import { feedType } from "./feedTypes.js";
+
 // Cumulative production types. WEIGHT is an observation, not output,
 // so it is never summed.
 export const TREND_TYPES = ["MILK", "EGGS", "FEED", "WOOL"];
@@ -37,6 +39,16 @@ export async function productionTrends(farmId, days = 14) {
       AND p.type::text IN (${Prisma.join(TREND_TYPES)})
     GROUP BY 1, 2, 3
   `;
+
+  // Feed split by feed type for each day (the type lives in the notes).
+  const feeds = await db.productionLog.findMany({
+    where: {
+      type: "FEED",
+      OR: [{ animal: { farmId } }, { group: { farmId } }],
+      recordedAt: { gte: since },
+    },
+    select: { quantity: true, notes: true, recordedAt: true },
+  });
 
   const empty = () =>
     Object.fromEntries(TREND_TYPES.map((type) => [type, 0]));
@@ -75,6 +87,21 @@ export async function productionTrends(farmId, days = 14) {
   }
 
   const round = (value) => Math.round(value * 1000) / 1000;
+
+  // feedByType: { "Hay": 12.5, "Dairy meal": 4 } on each day.
+  for (const item of daily) item.feedByType = {};
+
+  for (const feed of feeds) {
+    const day = byDate.get(kenyaDay(feed.recordedAt));
+
+    if (!day) continue;
+
+    const type = feedType(feed.notes);
+
+    day.feedByType[type] = round(
+      (day.feedByType[type] || 0) + Number(feed.quantity)
+    );
+  }
 
   for (const item of daily) {
     for (const type of TREND_TYPES) item[type] = round(item[type]);

@@ -395,6 +395,7 @@ describe("Livestock production and population", () => {
     // Today's eggs appear on the last day and in the current week.
     expect(trends.daily.at(-1).EGGS).toBeGreaterThanOrEqual(420);
     expect(trends.current.EGGS).toBeGreaterThanOrEqual(420);
+    expect(trends.daily.at(-1).feedByType).toEqual(expect.any(Object));
 
     expect(
       trends.bySpecies.find((item) => item.species === "POULTRY").EGGS
