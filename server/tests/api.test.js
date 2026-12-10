@@ -408,7 +408,7 @@ describe("Livestock production and population", () => {
       request(app)
         .post(path)
         .set("Authorization", bearer(account))
-        .send({ type: "FEED", quantity: 20 });
+        .send({ type: "EGGS", quantity: 20 });
 
     const edit = (account, id, body) =>
       request(app)
@@ -427,7 +427,7 @@ describe("Livestock production and population", () => {
 
     expect(response.status).toBe(200);
     expect(Number(response.body.quantity)).toBe(25);
-    expect(response.body.type).toBe("FEED");
+    expect(response.body.type).toBe("EGGS");
 
     // ...but not someone else's.
     response = await edit(fixture.worker, ownerRecord.id, { quantity: 1 });
@@ -458,11 +458,30 @@ describe("Livestock production and population", () => {
     const log = await db.activityLog.findFirst({
       where: {
         farmId: fixture.farm.id,
-        action: { contains: "20 → 25 kg" },
+        action: { contains: "EGGS production record edited" },
       },
     });
 
     expect(log).not.toBeNull();
+    expect(log.action).toContain("20 → 25");
+
+    // Feed records are shared: a worker can correct anyone's,
+    // even after 24 hours.
+    const feed = (
+      await request(app)
+        .post(path)
+        .set("Authorization", bearer(fixture.owner))
+        .send({ type: "FEED", quantity: 40 })
+    ).body;
+
+    await db.productionLog.update({
+      where: { id: feed.id },
+      data: { createdAt: new Date(Date.now() - 48 * 3600000) },
+    });
+
+    response = await edit(fixture.worker, feed.id, { quantity: 45 });
+    expect(response.status).toBe(200);
+    expect(Number(response.body.quantity)).toBe(45);
   });
 
   test("Feeds page lists farm-wide feed consumption", async () => {

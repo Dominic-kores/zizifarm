@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Wheat } from "lucide-react";
 
 import { useApp } from "../context/AppContext";
@@ -7,9 +6,9 @@ import { useQuery } from "../hooks/useQuery";
 
 import Form from "../components/Form";
 import { PageHeader, QueryView, Stat, Empty } from "../components/UI";
-import { ProductionRecord, EDIT_WINDOW } from "../components/RecordForms";
+import { ProductionRecord } from "../components/RecordForms";
 
-import { STAFF, LEADERS, speciesOptions } from "../config/livestock";
+import { STAFF, speciesOptions } from "../config/livestock";
 import { number } from "../utils/format";
 
 // Common feeds on Kenyan livestock farms. Any other name can be typed.
@@ -44,21 +43,14 @@ function weekChange(current, previous) {
 }
 
 export default function Feeds() {
-  const { request, user } = useApp();
+  const { request } = useApp();
   const { farmId, role } = useFarm();
 
   const base = `/farms/${farmId}`;
   const query = useQuery(`${base}/feeds`);
 
-  // Time the page was opened; the server makes the final check.
-  const [now] = useState(() => Date.now());
-
-  // Leaders edit any record; workers their own for 24 hours.
-  const canEdit = (record) =>
-    LEADERS.includes(role) ||
-    (role === "WORKER" &&
-      record.recordedBy === user?.id &&
-      now - new Date(record.createdAt).getTime() < EDIT_WINDOW);
+  // Owners, managers and workers can all correct feed records.
+  const canEdit = STAFF.includes(role);
 
   // Feed records are FEED production records on a group or animal.
   function saveFeed(values) {
@@ -184,7 +176,7 @@ export default function Feeds() {
                     heading={`${icon(record.target.species)} ${record.target.label}`}
                     byline={`by ${record.recordedByName}`}
                     path={`${base}/${record.target.kind === "group" ? "groups" : "animals"}/${record.target.id}/production/${record.id}`}
-                    canEdit={canEdit(record)}
+                    canEdit={canEdit}
                   />
                 ))}
               </section>

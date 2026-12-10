@@ -130,13 +130,14 @@ export function ProductionRecords({ base, target, grouped }) {
   // Time the page was opened; the server makes the final check.
   const [now] = useState(() => Date.now());
 
-  // Mirrors the server rule: leaders edit any record,
-  // workers only their own within 24 hours.
+  // Mirrors the server rule: leaders edit any record; workers edit
+  // any feed record, and their own other records within 24 hours.
   const canEdit = (record) =>
     LEADERS.includes(role) ||
     (role === "WORKER" &&
-      record.recordedBy === user?.id &&
-      now - new Date(record.createdAt).getTime() < EDIT_WINDOW);
+      (record.type === "FEED" ||
+        (record.recordedBy === user?.id &&
+          now - new Date(record.createdAt).getTime() < EDIT_WINDOW)));
 
   const query = useQuery(`${base}/production`);
 

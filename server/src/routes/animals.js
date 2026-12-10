@@ -505,8 +505,8 @@ export function attachRecordRoutes(
   // ----------------------------------------
   //
   // Owners and managers can correct any record.
-  // Workers can correct only their own records,
-  // within 24 hours of recording them.
+  // Workers can correct any feed record; for other types,
+  // only their own records within 24 hours of recording them.
 
   router.patch(
     "/:id/production/:recordId",
@@ -531,7 +531,9 @@ export function attachRecordRoutes(
         fail(404, "Production record not found");
       }
 
-      if (req.member.role === "WORKER") {
+      // Feed records are shared farm-wide: any worker can correct them.
+      // Other production (milk, eggs, weight, wool) stays with its author.
+      if (req.member.role === "WORKER" && record.type !== "FEED") {
         if (record.recordedBy !== req.user.id) {
           fail(403, "Workers can only edit records they created");
         }
