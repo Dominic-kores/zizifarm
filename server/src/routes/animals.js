@@ -35,6 +35,19 @@ export const staff = [...leaders, "WORKER"];
 
 const text = z.string().trim().min(1).max(100);
 
+// Only the quantity and notes of a production record can change.
+// The type fixes the unit, so a wrong type means a new record.
+const productionEditSchema = productionSchema
+  .pick({ quantity: true, notes: true })
+  .partial()
+  .refine(
+    (value) => value.quantity !== undefined || value.notes !== undefined,
+    "Provide a quantity or notes"
+  );
+
+// Workers can correct their own records for this long.
+const EDIT_WINDOW = 24 * 3600000;
+
 // ==========================================
 // INDIVIDUAL ANIMAL VALIDATION
 // ==========================================
@@ -484,6 +497,86 @@ export function attachRecordRoutes(
       );
 
       res.status(201).json(record);
+    }
+  );
+
+  // ----------------------------------------
+  // EDIT PRODUCTION RECORD
+  // ----------------------------------------
+  //
+  // Owners and managers can correct any record.
+  // Workers can correct only their own records,
+  // within 24 hours of recording them.
+
+  router.patch(
+    "/:id/production/:recordId",
+
+    permit(...staff),
+
+    body(productionEditSchema),
+
+    async (req, res) => {
+      const target = await findTarget(req);
+
+      const recordId = uuid.parse(req.params.recordId);
+
+      const record = await db.productionLog.findFirst({
+        where: {
+          id: recordId,
+          ...targetWhere(target),
+        },
+      });
+
+      if (!record) {
+        fail(404, "Production record not found");
+      }
+
+      if (req.member.role === "WORKER") {
+        if (record.recordedBy !== req.user.id) {
+          fail(403, "Workers can only edit records they created");
+        }
+
+        if (Date.now() - record.createdAt.getTime() > EDIT_WINDOW) {
+          fail(403, "Records can only be edited within 24 hours. Ask a manager to correct it.");
+        }
+      }
+
+      const quantity = req.input.quantity ?? Number(record.quantity);
+
+      const error = productionError(
+        target,
+        record.type,
+        quantity
+      );
+
+      if (error) {
+        fail(400, error);
+      }
+
+      const updated = await db.productionLog.update({
+        where: { id: record.id },
+
+        data: {
+          quantity,
+
+          ...(req.input.notes !== undefined
+            ? { notes: req.input.notes || null }
+            : {}),
+        },
+      });
+
+      // Keep an audit trail of the old and new values.
+      const unit = { LITRES: "L", KILOGRAMS: "kg", COUNT: "" }[record.unit];
+      const change = Number(record.quantity) === quantity
+        ? "notes updated"
+        : `${Number(record.quantity)} → ${quantity} ${unit}`.trim();
+
+      await activity(
+        req,
+        `${record.type} production record edited (${target.name}): ${change}`
+      );
+
+      res.json(updated);
     }
   );
 

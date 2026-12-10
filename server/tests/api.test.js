@@ -401,6 +401,70 @@ describe("Livestock production and population", () => {
     ).toBeGreaterThanOrEqual(420);
   });
 
+  test("Production records can be corrected by the right people", async () => {
+    const path = `${base}/groups/${fixture.poultry.id}/production`;
+
+    const create = (account) =>
+      request(app)
+        .post(path)
+        .set("Authorization", bearer(account))
+        .send({ type: "FEED", quantity: 20 });
+
+    const edit = (account, id, body) =>
+      request(app)
+        .patch(`${path}/${id}`)
+        .set("Authorization", bearer(account))
+        .send(body);
+
+    const workerRecord = (await create(fixture.worker)).body;
+    const ownerRecord = (await create(fixture.owner)).body;
+
+    // A worker can correct their own recent record.
+    let response = await edit(fixture.worker, workerRecord.id, {
+      quantity: 25,
+      notes: "Recounted bags",
+    });
+
+    expect(response.status).toBe(200);
+    expect(Number(response.body.quantity)).toBe(25);
+    expect(response.body.type).toBe("FEED");
+
+    // ...but not someone else's.
+    response = await edit(fixture.worker, ownerRecord.id, { quantity: 1 });
+    expect(response.status).toBe(403);
+
+    // ...and not after 24 hours.
+    await db.productionLog.update({
+      where: { id: workerRecord.id },
+      data: { createdAt: new Date(Date.now() - 25 * 3600000) },
+    });
+
+    response = await edit(fixture.worker, workerRecord.id, { quantity: 30 });
+    expect(response.status).toBe(403);
+
+    // Owners and managers can correct any record at any time.
+    response = await edit(fixture.owner, workerRecord.id, { quantity: 30 });
+    expect(response.status).toBe(200);
+    expect(Number(response.body.quantity)).toBe(30);
+
+    // Quantities are still validated, and outsiders are refused.
+    response = await edit(fixture.owner, workerRecord.id, { quantity: -1 });
+    expect(response.status).toBe(400);
+
+    response = await edit(fixture.outsider, workerRecord.id, { quantity: 5 });
+    expect(response.status).toBe(403);
+
+    // Every correction is in the activity log.
+    const log = await db.activityLog.findFirst({
+      where: {
+        farmId: fixture.farm.id,
+        action: { contains: "20 → 25 kg" },
+      },
+    });
+
+    expect(log).not.toBeNull();
+  });
+
   test("Reject milk production for pigs", async () => {
     const response = await request(app)
       .post(

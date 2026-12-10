@@ -6,8 +6,11 @@ import { useAction } from "../hooks/useAction";
 import Form from "./Form";
 import { QueryView, Feedback, Empty, Status } from "./UI";
 
+import { useState } from "react";
+
 import {
   STAFF,
+  LEADERS,
   productionTypes,
   healthTypes,
   movementTypes,
@@ -20,9 +23,119 @@ import { readable, number, dateTime, kenyaToISO } from "../utils/format";
 // PRODUCTION RECORDS
 // ==========================================
 
-export function ProductionRecords({ base, target, grouped }) {
+// Workers can correct their own records for 24 hours.
+const EDIT_WINDOW = 24 * 3600000;
+
+function ProductionRecord({ record, path, canEdit }) {
   const { request } = useApp();
+  const action = useAction();
+
+  const [editing, setEditing] = useState(false);
+  const [quantity, setQuantity] = useState(String(Number(record.quantity)));
+  const [notes, setNotes] = useState(record.notes || "");
+
+  async function save(event) {
+    event.preventDefault();
+
+    const result = await action.run(
+      () =>
+        request(path, {
+          method: "PATCH",
+          body: { quantity: Number(quantity), notes },
+        }),
+      { success: "Record updated" }
+    );
+
+    if (result.ok) setEditing(false);
+  }
+
+  return (
+    <article className="space-y-2 border-t py-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="font-semibold">
+            {readable(record.type)}: {number(record.quantity)}
+            {" "}{units[record.unit]}
+          </p>
+
+          <p className="text-sm">{record.notes}</p>
+
+          <p className="text-xs text-slate-500">
+            {dateTime(record.recordedAt)}
+          </p>
+        </div>
+
+        {canEdit && !editing && (
+          <button
+            type="button"
+            className="btn-secondary px-3 py-1.5"
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </button>
+        )}
+      </div>
+
+      {editing && (
+        <form onSubmit={save} className="space-y-2 rounded-xl bg-slate-50 p-3">
+          <label className="block space-y-1 text-sm">
+            <span>Quantity ({units[record.unit]})</span>
+            <input
+              className="field"
+              type="number"
+              min="0"
+              max="10000000"
+              step={record.type === "EGGS" ? "1" : "0.001"}
+              required
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+          </label>
+
+          <label className="block space-y-1 text-sm">
+            <span>Notes</span>
+            <textarea
+              className="field"
+              maxLength={500}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </label>
+
+          <div className="flex gap-2">
+            <button className="btn" disabled={action.busy}>
+              Save changes
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setEditing(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      <Feedback error={action.error} message={action.message} />
+    </article>
+  );
+}
+
+export function ProductionRecords({ base, target, grouped }) {
+  const { request, user } = useApp();
   const { role } = useFarm();
+
+  // Time the page was opened; the server makes the final check.
+  const [now] = useState(() => Date.now());
+
+  // Mirrors the server rule: leaders edit any record,
+  // workers only their own within 24 hours.
+  const canEdit = (record) =>
+    LEADERS.includes(role) ||
+    (role === "WORKER" &&
+      record.recordedBy === user?.id &&
+      now - new Date(record.createdAt).getTime() < EDIT_WINDOW);
 
   const query = useQuery(`${base}/production`);
 
@@ -91,18 +204,12 @@ export function ProductionRecords({ base, target, grouped }) {
               {!records.length && <Empty />}
 
               {records.map((record) => (
-                <article key={record.id} className="border-t py-3">
-                  <p className="font-semibold">
-                    {readable(record.type)}: {number(record.quantity)}
-                    {" "}{units[record.unit]}
-                  </p>
-
-                  <p className="text-sm">{record.notes}</p>
-
-                  <p className="text-xs text-slate-500">
-                    {dateTime(record.recordedAt)}
-                  </p>
-                </article>
+                <ProductionRecord
+                  key={record.id}
+                  record={record}
+                  path={`${base}/production/${record.id}`}
+                  canEdit={canEdit(record)}
+                />
               ))}
             </>
           )}
