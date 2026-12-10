@@ -4,9 +4,20 @@ import { randomBytes } from "node:crypto";
 import { db } from "../config/db.js";
 
 // ==========================================
-// DEMO WORKER FOR SHOWCASES
+// DEMO TEAM MEMBERS FOR SHOWCASES
 // ==========================================
 
+// Roles a demo account can have. OWNER is never handed out.
+export const DEMO_ROLES = ["MANAGER", "WORKER", "VET", "VIEWER"];
+
+const LABELS = {
+  MANAGER: "Manager",
+  WORKER: "Worker",
+  VET: "Vet",
+  VIEWER: "Viewer",
+};
+
+// Only workers get sample tasks, because only workers are assigned tasks.
 const DEMO_TASKS = [
   { title: "Morning milking and record yield", hours: 4 },
   { title: "Check water troughs and refill feed", hours: 8 },
@@ -17,21 +28,27 @@ export function demoPassword() {
   return `Demo-${randomBytes(4).toString("hex")}`;
 }
 
-// Each farm gets its own demo account so farms never share a login.
-export function demoEmail(farmId) {
-  return `demo.worker.${farmId.slice(0, 8)}@zizifarm.app`;
+// Each farm and role gets its own demo account, so farms never share
+// a login. (Workers keep the original demo.worker.<farm> address.)
+export function demoEmail(farmId, role = "WORKER") {
+  return `demo.${role.toLowerCase()}.${farmId.slice(0, 8)}@zizifarm.app`;
 }
 
-// Create (or refresh) a WORKER with an email login and two
-// pending tasks. Calling it again resets the password and
-// reactivates the membership without duplicating tasks.
-export async function ensureDemoWorker({
+// Create (or refresh) a demo member with an email login.
+// Calling it again resets the password and reactivates the
+// membership; workers get two pending tasks, never duplicated.
+export async function ensureDemoMember({
   farmId,
-  email = demoEmail(farmId),
+  role = "WORKER",
+  email = demoEmail(farmId, role),
   password = demoPassword(),
-  name = "Demo Worker",
+  name = `Demo ${LABELS[role]}`,
   actorId = null,
 }) {
+  if (!DEMO_ROLES.includes(role)) {
+    throw Object.assign(new Error("Invalid demo role"), { status: 400 });
+  }
+
   const normalizedEmail = email.trim().toLowerCase();
   const passwordHash = await bcrypt.hash(password, 12);
 
@@ -49,7 +66,7 @@ export async function ensureDemoWorker({
     },
   });
 
-  // Never turn an existing owner into a demo worker.
+  // Never turn an existing owner into a demo member.
   const existing = await db.farmMember.findUnique({
     where: { farmId_userId: { farmId, userId: user.id } },
   });
@@ -63,13 +80,13 @@ export async function ensureDemoWorker({
 
   await db.farmMember.upsert({
     where: { farmId_userId: { farmId, userId: user.id } },
-    update: { role: "WORKER", revokedAt: null, expiresAt: null },
-    create: { farmId, userId: user.id, role: "WORKER" },
+    update: { role, revokedAt: null, expiresAt: null },
+    create: { farmId, userId: user.id, role },
   });
 
   let tasksCreated = 0;
 
-  for (const task of DEMO_TASKS) {
+  for (const task of role === "WORKER" ? DEMO_TASKS : []) {
     const pending = await db.task.findFirst({
       where: {
         farmId,
@@ -98,11 +115,12 @@ export async function ensureDemoWorker({
     data: {
       farmId,
       actorId,
-      action: "Demo worker added to the farm",
+      action: `Demo ${LABELS[role].toLowerCase()} added to the farm`,
     },
   });
 
   return {
+    role,
     name: user.name,
     email: normalizedEmail,
     password,

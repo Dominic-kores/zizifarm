@@ -19,6 +19,14 @@ import {
 import { assignableRoles } from "../config/livestock";
 import { dateTime, readable } from "../utils/format";
 
+// Roles a demo account can have, with what each one shows off.
+const DEMO_ROLES = [
+  { value: "WORKER", label: "Worker", hint: "Records production and feed, completes tasks with photo evidence, requests expenses." },
+  { value: "MANAGER", label: "Manager", hint: "Runs the farm day to day: assigns and verifies tasks, sees the dashboard and reports." },
+  { value: "VET", label: "Vet", hint: "Adds and verifies health records for animals and groups." },
+  { value: "VIEWER", label: "Viewer", hint: "Read-only access to livestock, production and feed records." },
+];
+
 export default function Team() {
   const { request } = useApp();
   const { farmId, role } = useFarm();
@@ -27,7 +35,9 @@ export default function Team() {
 
   const [invitation, setInvitation] = useState("");
   const [smsSent, setSmsSent] = useState(false);
-  const [demoWorker, setDemoWorker] = useState(null);
+  // Logins created in this visit, newest first, one per role.
+  const [demoMembers, setDemoMembers] = useState([]);
+  const [demoRole, setDemoRole] = useState("WORKER");
 
   const base = `/farms/${farmId}`;
   const members = useQuery(`${base}/members`);
@@ -36,13 +46,21 @@ export default function Team() {
   const health = useQuery(role === "OWNER" ? "/health" : null);
   const demoTools = !!health.data?.demoTools;
 
-  async function addDemoWorker() {
+  async function addDemoMember() {
     const result = await action.run(
-      () => request(`${base}/demo-worker`, { method: "POST" }),
-      { success: "Demo worker ready" }
+      () => request(`${base}/demo-member`, {
+        method: "POST",
+        body: { role: demoRole },
+      }),
+      { success: `Demo ${readable(demoRole).toLowerCase()} ready` }
     );
 
-    if (result.ok) setDemoWorker(result.data);
+    if (result.ok) {
+      setDemoMembers((previous) => [
+        result.data,
+        ...previous.filter((item) => item.role !== result.data.role),
+      ]);
+    }
   }
 
   // Modify or revoke a member's farm-specific access.
@@ -101,41 +119,65 @@ export default function Team() {
         />
       )}
 
-      {/* Owner-only demo worker, shown when demo tools are on. */}
+      {/* Owner-only demo members, shown when demo tools are on. */}
       {role === "OWNER" && demoTools && (
-        <section className="panel space-y-3">
-          <h2 className="section-title">Demo worker</h2>
+        <section className="panel space-y-4">
+          <h2 className="section-title">Demo team member</h2>
 
           <p className="text-sm text-slate-600">
-            Add a worker with an email login and two sample tasks
-            to showcase the Remote Owner flow. No SMS needed.
-            Clicking again creates a new password.
+            Add a demo account with an email login to showcase what each
+            role can see and do. No SMS needed. Demo workers also get two
+            sample tasks. Adding the same role again creates a new password.
           </p>
 
-          <button
-            className="btn"
-            disabled={action.busy}
-            onClick={addDemoWorker}
-          >
-            <UserPlus size={16} /> Add demo worker
-          </button>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="space-y-1.5">
+              <span className="text-sm font-medium text-slate-700">Role</span>
+              <select
+                className="field"
+                value={demoRole}
+                onChange={(event) => setDemoRole(event.target.value)}
+              >
+                {DEMO_ROLES.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          {demoWorker && (
-            <div className="rounded-xl bg-green-50 p-4 text-sm
-              text-green-900 space-y-1">
+            <button
+              className="btn"
+              disabled={action.busy}
+              onClick={addDemoMember}
+            >
+              <UserPlus size={16} /> Add demo {readable(demoRole).toLowerCase()}
+            </button>
+          </div>
+
+          <p className="text-xs text-slate-500">
+            {DEMO_ROLES.find((item) => item.value === demoRole)?.hint}
+          </p>
+
+          {demoMembers.map((demo) => (
+            <div
+              key={demo.role}
+              className="space-y-1 rounded-xl bg-green-50 p-4 text-sm text-green-900"
+            >
+              <p className="font-semibold">Demo {readable(demo.role)}</p>
               <p>
                 Log in with <strong>email</strong> in a private
                 window or on another device:
               </p>
-              <p>Email: <code>{demoWorker.email}</code></p>
-              <p>Password: <code>{demoWorker.password}</code></p>
+              <p>Email: <code>{demo.email}</code></p>
+              <p>Password: <code>{demo.password}</code></p>
 
               <button
                 className="btn-secondary mt-2"
                 onClick={() => action.run(
                   () => navigator.clipboard.writeText(
-                    `Email: ${demoWorker.email}\n` +
-                    `Password: ${demoWorker.password}`
+                    `Email: ${demo.email}\n` +
+                    `Password: ${demo.password}`
                   ),
                   { success: "Login details copied", reload: false }
                 )}
@@ -143,7 +185,7 @@ export default function Team() {
                 <Copy size={16} /> Copy login details
               </button>
             </div>
-          )}
+          ))}
         </section>
       )}
 

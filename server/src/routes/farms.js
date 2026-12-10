@@ -11,7 +11,7 @@ import { SPECIES } from "../config/livestock.js";
 
 import { activity } from "../services/activity.js";
 import { sendInvitation } from "../services/sms.js";
-import { ensureDemoWorker } from "../services/demoWorker.js";
+import { ensureDemoMember, DEMO_ROLES } from "../services/demoMember.js";
 import { env } from "../config/env.js";
 
 import {
@@ -346,28 +346,43 @@ router.post(
 );
 
 // ==========================================
-// ADD DEMO WORKER (SHOWCASE ONLY)
+// ADD DEMO TEAM MEMBER (SHOWCASE ONLY)
 // ==========================================
 
-// Disabled unless DEMO_TOOLS_ENABLED=true, so fake workers
+// Disabled unless DEMO_TOOLS_ENABLED=true, so fake members
 // cannot be added to real farms by accident.
+async function addDemoMember(req, res, role) {
+  if (env.DEMO_TOOLS_ENABLED !== "true") {
+    fail(404, "Demo tools are turned off");
+  }
+
+  const member = await ensureDemoMember({
+    farmId: req.farmId,
+    role,
+    actorId: req.user.id,
+  });
+
+  res.status(201).json(member);
+}
+
+// Body: { role: "MANAGER" | "WORKER" | "VET" | "VIEWER" }
+router.post(
+  "/:farmId/demo-member",
+
+  permit("OWNER"),
+
+  body(z.object({ role: z.enum(DEMO_ROLES) })),
+
+  (req, res) => addDemoMember(req, res, req.input.role)
+);
+
+// Older clients: same as demo-member with role WORKER.
 router.post(
   "/:farmId/demo-worker",
 
   permit("OWNER"),
 
-  async (req, res) => {
-    if (env.DEMO_TOOLS_ENABLED !== "true") {
-      fail(404, "Demo tools are turned off");
-    }
-
-    const worker = await ensureDemoWorker({
-      farmId: req.farmId,
-      actorId: req.user.id,
-    });
-
-    res.status(201).json(worker);
-  }
+  (req, res) => addDemoMember(req, res, "WORKER")
 );
 
 // ==========================================

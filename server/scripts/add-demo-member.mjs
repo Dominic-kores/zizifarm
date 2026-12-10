@@ -1,21 +1,29 @@
-// Add a demo WORKER to an existing farm, with an email login (no SMS needed),
-// plus two pending tasks so the Remote Owner flow can be shown end to end.
-// The same logic powers the owner-only "Add demo worker" button.
+// Add a demo team member (MANAGER, WORKER, VET or VIEWER) to an existing farm,
+// with an email login (no SMS needed). Workers also get two pending tasks so
+// the Remote Owner flow can be shown end to end.
+// The same logic powers the owner-only "Add demo member" button.
 //
 // Usage (from server/):
-//   node scripts/add-demo-worker.mjs "<farm name or id>" [email] [password] [name]
+//   node scripts/add-demo-member.mjs "<farm name or id>" [role] [email] [password] [name]
+//   role defaults to WORKER
 //
 // Safe to run more than once: it reuses the user, membership and tasks,
 // and resets the password to the one given (or a new random one).
 import "dotenv/config";
 
 import { db } from "../src/config/db.js";
-import { ensureDemoWorker } from "../src/services/demoWorker.js";
+import { ensureDemoMember, DEMO_ROLES } from "../src/services/demoMember.js";
 
-const [farmArg, email, password, name] = process.argv.slice(2);
+const [farmArg, roleArg = "WORKER", email, password, name] = process.argv.slice(2);
+const role = roleArg.toUpperCase();
 
 if (!farmArg) {
-  console.error('Usage: node scripts/add-demo-worker.mjs "<farm name or id>" [email] [password] [name]');
+  console.error('Usage: node scripts/add-demo-member.mjs "<farm name or id>" [role] [email] [password] [name]');
+  process.exit(1);
+}
+
+if (!DEMO_ROLES.includes(role)) {
+  console.error(`Role must be one of: ${DEMO_ROLES.join(", ")}`);
   process.exit(1);
 }
 
@@ -42,17 +50,21 @@ try {
     process.exit(1);
   }
 
-  const worker = await ensureDemoWorker({
+  const member = await ensureDemoMember({
     farmId: farms[0].id,
+    role,
     ...(email ? { email } : {}),
     ...(password ? { password } : {}),
     ...(name ? { name } : {}),
   });
 
-  console.log(`Demo worker ready on "${farms[0].name}"`);
-  console.log(`  Login email:    ${worker.email}`);
-  console.log(`  Login password: ${worker.password}`);
-  console.log(`  New tasks:      ${worker.tasksCreated} (existing ones kept)`);
+  console.log(`Demo ${role.toLowerCase()} ready on "${farms[0].name}"`);
+  console.log(`  Login email:    ${member.email}`);
+  console.log(`  Login password: ${member.password}`);
+
+  if (role === "WORKER") {
+    console.log(`  New tasks:      ${member.tasksCreated} (existing ones kept)`);
+  }
 } finally {
   await db.$disconnect();
 }

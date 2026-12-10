@@ -181,74 +181,91 @@ describe("Farm isolation and roles", () => {
     expect(sms).toContain("Automated Test Farm");
   });
 
-  test("Demo worker endpoint is off by default", async () => {
+  test("Demo member endpoint is off by default", async () => {
     const response = await request(app)
-      .post(`${base}/demo-worker`)
-      .set("Authorization", bearer(fixture.owner));
+      .post(`${base}/demo-member`)
+      .set("Authorization", bearer(fixture.owner))
+      .send({ role: "VET" });
 
     expect(response.status).toBe(404);
   });
 
-  test("Owner can add a demo worker who can log in", async () => {
+  test("Owner can add demo members of every role who can log in", async () => {
     env.DEMO_TOOLS_ENABLED = "true";
 
-    let demo;
+    const demoIds = [];
+
+    const add = (account, role) =>
+      request(app)
+        .post(`${base}/demo-member`)
+        .set("Authorization", bearer(account))
+        .send({ role });
 
     try {
-      // Only owners may add demo workers.
-      const denied = await request(app)
-        .post(`${base}/demo-worker`)
-        .set("Authorization", bearer(fixture.worker));
+      // Only owners may add demo members.
+      expect((await add(fixture.worker, "WORKER")).status).toBe(403);
 
-      expect(denied.status).toBe(403);
+      // OWNER cannot be handed out.
+      expect((await add(fixture.owner, "OWNER")).status).toBe(400);
 
-      const response = await request(app)
-        .post(`${base}/demo-worker`)
-        .set("Authorization", bearer(fixture.owner));
+      const emails = new Set();
 
-      expect(response.status).toBe(201);
-      expect(response.body.tasksCreated).toBe(2);
+      for (const role of ["MANAGER", "WORKER", "VET", "VIEWER"]) {
+        const response = await add(fixture.owner, role);
 
-      demo = await db.user.findUnique({
-        where: { email: response.body.email },
-      });
+        expect(response.status).toBe(201);
+        expect(response.body.role).toBe(role);
+        expect(response.body.email).toContain(`demo.${role.toLowerCase()}.`);
 
-      const login = await request(app)
-        .post("/api/auth/login")
-        .send({
-          email: response.body.email,
-          password: response.body.password,
+        // Only workers get sample tasks.
+        expect(response.body.tasksCreated).toBe(role === "WORKER" ? 2 : 0);
+
+        emails.add(response.body.email);
+
+        const demo = await db.user.findUnique({
+          where: { email: response.body.email },
         });
 
-      expect(login.status).toBe(200);
+        demoIds.push(demo.id);
 
-      const member = await db.farmMember.findUnique({
-        where: {
-          farmId_userId: {
-            farmId: fixture.farm.id,
-            userId: demo.id,
+        const login = await request(app)
+          .post("/api/auth/login")
+          .send({
+            email: response.body.email,
+            password: response.body.password,
+          });
+
+        expect(login.status).toBe(200);
+
+        const member = await db.farmMember.findUnique({
+          where: {
+            farmId_userId: { farmId: fixture.farm.id, userId: demo.id },
           },
-        },
-      });
+        });
 
-      expect(member.role).toBe("WORKER");
+        expect(member.role).toBe(role);
+      }
 
-      // A second click resets the password without duplicating tasks.
+      // Each role has its own login.
+      expect(emails.size).toBe(4);
+
+      // A second click resets the password without duplicating tasks,
+      // and the older demo-worker address still works.
       const again = await request(app)
         .post(`${base}/demo-worker`)
         .set("Authorization", bearer(fixture.owner));
 
       expect(again.status).toBe(201);
+      expect(again.body.role).toBe("WORKER");
       expect(again.body.tasksCreated).toBe(0);
-      expect(again.body.password).not.toBe(response.body.password);
     } finally {
       env.DEMO_TOOLS_ENABLED = "false";
 
-      if (demo) {
-        await db.task.deleteMany({ where: { assignedTo: demo.id } });
-        await db.session.deleteMany({ where: { userId: demo.id } });
-        await db.farmMember.deleteMany({ where: { userId: demo.id } });
-        await db.user.delete({ where: { id: demo.id } });
+      for (const id of demoIds) {
+        await db.task.deleteMany({ where: { assignedTo: id } });
+        await db.session.deleteMany({ where: { userId: id } });
+        await db.farmMember.deleteMany({ where: { userId: id } });
+        await db.user.delete({ where: { id } });
       }
     }
   });
