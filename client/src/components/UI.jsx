@@ -71,7 +71,7 @@ export function Feedback({ error, message }) {
 }
 
 // Reusable dashboard statistic card.
-export function Stat({ label, value, icon: Icon }) {
+export function Stat({ label, value, icon: Icon, hint }) {
   return (
     <article className="panel">
       <div className="flex justify-between gap-2">
@@ -82,6 +82,8 @@ export function Stat({ label, value, icon: Icon }) {
       <p className="mt-3 break-words text-2xl font-bold text-forest">
         {value}
       </p>
+
+      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </article>
   );
 }

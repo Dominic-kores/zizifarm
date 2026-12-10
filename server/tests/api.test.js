@@ -381,6 +381,26 @@ describe("Livestock production and population", () => {
       .toBe("COUNT");
   });
 
+  test("Dashboard shows daily production trends", async () => {
+    const response = await request(app)
+      .get(`${base}/dashboard`)
+      .set("Authorization", bearer(fixture.owner));
+
+    expect(response.status).toBe(200);
+
+    const trends = response.body.productionTrends;
+
+    expect(trends.daily).toHaveLength(14);
+
+    // Today's eggs appear on the last day and in the current week.
+    expect(trends.daily.at(-1).EGGS).toBeGreaterThanOrEqual(420);
+    expect(trends.current.EGGS).toBeGreaterThanOrEqual(420);
+
+    expect(
+      trends.bySpecies.find((item) => item.species === "POULTRY").EGGS
+    ).toBeGreaterThanOrEqual(420);
+  });
+
   test("Reject milk production for pigs", async () => {
     const response = await request(app)
       .post(
