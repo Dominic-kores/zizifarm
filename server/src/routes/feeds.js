@@ -139,6 +139,7 @@ router.get(
     const daily = Array.from({ length: 30 }, (_, index) => ({
       date: dayKey(new Date(monthStart.getTime() + index * DAY)),
       kg: 0,
+      byType: {},
     }));
 
     const byDay = new Map(daily.map((item) => [item.date, item]));
@@ -151,10 +152,15 @@ router.get(
       if (record.recordedAt >= monthStart) {
         month.current += kg;
 
-        const day = byDay.get(dayKey(record.recordedAt));
-        if (day) day.kg += kg;
-
         const type = feedType(record.notes);
+
+        const day = byDay.get(dayKey(record.recordedAt));
+
+        if (day) {
+          day.kg += kg;
+          day.byType[type] = (day.byType[type] || 0) + kg;
+        }
+
         byType.set(type, (byType.get(type) || 0) + kg);
       } else {
         month.previous += kg;
@@ -211,7 +217,13 @@ router.get(
         .sort((a, b) => b.kg - a.kg),
 
       analytics: {
-        daily: daily.map((item) => ({ ...item, kg: round(item.kg) })),
+        daily: daily.map((item) => ({
+          ...item,
+          kg: round(item.kg),
+          byType: Object.fromEntries(
+            Object.entries(item.byType).map(([type, kg]) => [type, round(kg)])
+          ),
+        })),
 
         month: {
           current: round(month.current),

@@ -516,6 +516,9 @@ describe("Livestock production and population", () => {
 
     expect(analytics.daily).toHaveLength(30);
     expect(analytics.daily.at(-1).kg).toBeGreaterThanOrEqual(12.5);
+    expect(
+      analytics.daily.at(-1).byType["Sow and weaner meal"]
+    ).toBeGreaterThanOrEqual(12.5);
     expect(analytics.month.current).toBeGreaterThanOrEqual(12.5);
 
     expect(

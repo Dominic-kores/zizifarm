@@ -7,12 +7,41 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  Cell,
+  Legend,
 } from "recharts";
 
-// Grain amber for feed, with today's column darker.
-const FEED_COLOR = "#d97706";
-const TODAY_COLOR = "#92400e";
+// Fixed colours for the main feeds.
+const FEED_COLORS = {
+  Hay: "#16a34a", // green
+  Silage: "#8b5a2b", // brown
+  "Dairy meal": "#2563eb", // blue
+  "Not specified": "#94a3b8", // grey
+};
+
+// Other feeds take the next free colour from this list.
+const OTHER_COLORS = [
+  "#d97706", // amber
+  "#9333ea", // purple
+  "#0d9488", // teal
+  "#db2777", // pink
+  "#ca8a04", // mustard
+  "#dc2626", // red
+  "#4f46e5", // indigo
+  "#65a30d", // lime
+];
+
+// Give every feed type on the page a stable colour.
+function colourMap(types) {
+  const colours = {};
+  let next = 0;
+
+  for (const type of types) {
+    colours[type] =
+      FEED_COLORS[type] || OTHER_COLORS[next++ % OTHER_COLORS.length];
+  }
+
+  return colours;
+}
 
 import { useApp } from "../context/AppContext";
 import { useFarm } from "../context/FarmContext";
@@ -50,9 +79,14 @@ const shortDate = (value) =>
 function FeedAnalytics({ analytics }) {
   const { daily, month, byType } = analytics;
 
+  // Largest feeds first, so they sit at the bottom of each column.
+  const types = byType.map((item) => item.feed);
+  const colours = colourMap(types);
+
   const chartData = daily.map((day) => ({
     date: shortDate(day.date),
-    kg: day.kg,
+    // Missing feeds stay null so the tooltip leaves them out.
+    ...Object.fromEntries(types.map((type) => [type, day.byType[type] ?? null])),
   }));
 
   const largest = byType[0]?.kg || 1;
@@ -81,17 +115,20 @@ function FeedAnalytics({ analytics }) {
               <XAxis dataKey="date" tick={{ fontSize: 12 }} minTickGap={16} />
               <YAxis />
               <Tooltip
-                cursor={{ fill: "#fef3c7" }}
-                formatter={(value) => [`${number(value)} kg`, "Feed used"]}
+                cursor={{ fill: "#f1f5f9" }}
+                formatter={(value, name) => [`${number(value)} kg`, name]}
               />
-              <Bar dataKey="kg" name="Feed used" fill={FEED_COLOR} radius={[4, 4, 0, 0]}>
-                {chartData.map((day, index) => (
-                  <Cell
-                    key={day.date}
-                    fill={index === chartData.length - 1 ? TODAY_COLOR : FEED_COLOR}
-                  />
-                ))}
-              </Bar>
+              <Legend />
+              {types.map((type, index) => (
+                <Bar
+                  key={type}
+                  dataKey={type}
+                  name={type}
+                  stackId="feed"
+                  fill={colours[type]}
+                  radius={index === types.length - 1 ? [4, 4, 0, 0] : 0}
+                />
+              ))}
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -108,7 +145,13 @@ function FeedAnalytics({ analytics }) {
           {byType.map((item) => (
             <div key={item.feed} className="space-y-1">
               <div className="flex justify-between text-sm">
-                <span>{item.feed}</span>
+                <span className="flex items-center gap-2">
+                  <span
+                    className="inline-block h-3 w-3 rounded-sm"
+                    style={{ backgroundColor: colours[item.feed] }}
+                  />
+                  {item.feed}
+                </span>
                 <span className="font-semibold text-forest">
                   {number(item.kg)} kg
                   <span className="ml-2 font-normal text-slate-500">
@@ -117,12 +160,12 @@ function FeedAnalytics({ analytics }) {
                 </span>
               </div>
 
-              <div className="h-2 rounded-full bg-amber-50">
+              <div className="h-2 rounded-full bg-slate-100">
                 <div
                   className="h-2 rounded-full"
                   style={{
                     width: `${(item.kg / largest) * 100}%`,
-                    backgroundColor: FEED_COLOR,
+                    backgroundColor: colours[item.feed],
                   }}
                 />
               </div>
