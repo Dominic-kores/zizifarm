@@ -35,9 +35,10 @@ export default function Team() {
 
   const [invitation, setInvitation] = useState("");
   const [smsSent, setSmsSent] = useState(false);
-  // Logins created in this visit, newest first, one per role.
+  // Logins created in this visit, newest first, one per account.
   const [demoMembers, setDemoMembers] = useState([]);
   const [demoRole, setDemoRole] = useState("WORKER");
+  const [demoName, setDemoName] = useState("");
 
   const base = `/farms/${farmId}`;
   const members = useQuery(`${base}/members`);
@@ -50,15 +51,16 @@ export default function Team() {
     const result = await action.run(
       () => request(`${base}/demo-member`, {
         method: "POST",
-        body: { role: demoRole },
+        body: { role: demoRole, name: demoName.trim() },
       }),
-      { success: `Demo ${readable(demoRole).toLowerCase()} ready` }
+      { success: `${demoName.trim() || "Demo account"} is ready` }
     );
 
     if (result.ok) {
+      setDemoName("");
       setDemoMembers((previous) => [
         result.data,
-        ...previous.filter((item) => item.role !== result.data.role),
+        ...previous.filter((item) => item.email !== result.data.email),
       ]);
     }
   }
@@ -122,15 +124,29 @@ export default function Team() {
       {/* Owner-only demo members, shown when demo tools are on. */}
       {role === "OWNER" && demoTools && (
         <section className="panel space-y-4">
-          <h2 className="section-title">Demo team member</h2>
+          <h2 className="section-title">Add a team member with email login</h2>
 
           <p className="text-sm text-slate-600">
-            Add a demo account with an email login to showcase what each
-            role can see and do. No SMS needed. Demo workers also get two
-            sample tasks. Adding the same role again creates a new password.
+            Type the person's name and pick their role. They get their own
+            email login, with no SMS needed. Leave the name empty for a
+            generic demo account. Workers also get two sample tasks.
+            Adding the same name again gives them a new password.
           </p>
 
           <div className="flex flex-wrap items-end gap-3">
+            <label className="min-w-56 flex-1 space-y-1.5">
+              <span className="text-sm font-medium text-slate-700">
+                Full name (optional)
+              </span>
+              <input
+                className="field"
+                value={demoName}
+                maxLength={60}
+                placeholder="e.g. Jane Wanjiru"
+                onChange={(event) => setDemoName(event.target.value)}
+              />
+            </label>
+
             <label className="space-y-1.5">
               <span className="text-sm font-medium text-slate-700">Role</span>
               <select
@@ -151,7 +167,8 @@ export default function Team() {
               disabled={action.busy}
               onClick={addDemoMember}
             >
-              <UserPlus size={16} /> Add demo {readable(demoRole).toLowerCase()}
+              <UserPlus size={16} />
+              Add {demoName.trim() ? "" : "demo "}{readable(demoRole).toLowerCase()}
             </button>
           </div>
 
@@ -161,10 +178,12 @@ export default function Team() {
 
           {demoMembers.map((demo) => (
             <div
-              key={demo.role}
+              key={demo.email}
               className="space-y-1 rounded-xl bg-green-50 p-4 text-sm text-green-900"
             >
-              <p className="font-semibold">Demo {readable(demo.role)}</p>
+              <p className="font-semibold">
+                {demo.name} · {readable(demo.role)}
+              </p>
               <p>
                 Log in with <strong>email</strong> in a private
                 window or on another device:
@@ -176,6 +195,7 @@ export default function Team() {
                 className="btn-secondary mt-2"
                 onClick={() => action.run(
                   () => navigator.clipboard.writeText(
+                    `Name: ${demo.name}\n` +
                     `Email: ${demo.email}\n` +
                     `Password: ${demo.password}`
                   ),

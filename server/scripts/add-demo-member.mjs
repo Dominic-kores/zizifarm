@@ -5,6 +5,7 @@
 //
 // Usage (from server/):
 //   node scripts/add-demo-member.mjs "<farm name or id>" [role] [email] [password] [name]
+//   Leave email as "" to build it from the name (e.g. jane.wanjiru.<farm>@zizifarm.app).
 //   role defaults to WORKER
 //
 // Safe to run more than once: it reuses the user, membership and tasks,
@@ -54,6 +55,7 @@ try {
     farmId: farms[0].id,
     role,
     ...(email ? { email } : {}),
+    // A typed name builds the login email when none is given.
     ...(password ? { password } : {}),
     ...(name ? { name } : {}),
   });

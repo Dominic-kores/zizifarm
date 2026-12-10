@@ -11,7 +11,11 @@ import { SPECIES } from "../config/livestock.js";
 
 import { activity } from "../services/activity.js";
 import { sendInvitation } from "../services/sms.js";
-import { ensureDemoMember, DEMO_ROLES } from "../services/demoMember.js";
+import {
+  ensureDemoMember,
+  DEMO_ROLES,
+  NAME_PATTERN,
+} from "../services/demoMember.js";
 import { env } from "../config/env.js";
 
 import {
@@ -351,29 +355,41 @@ router.post(
 
 // Disabled unless DEMO_TOOLS_ENABLED=true, so fake members
 // cannot be added to real farms by accident.
-async function addDemoMember(req, res, role) {
+async function addDemoMember(req, res, role, name) {
   if (env.DEMO_TOOLS_ENABLED !== "true") {
     fail(404, "Demo tools are turned off");
   }
 
+  // The login email is always generated, never typed, so this
+  // can never reset the password of someone's real account.
   const member = await ensureDemoMember({
     farmId: req.farmId,
     role,
+    name,
     actorId: req.user.id,
   });
 
   res.status(201).json(member);
 }
 
-// Body: { role: "MANAGER" | "WORKER" | "VET" | "VIEWER" }
+// Body: { role: "MANAGER" | "WORKER" | "VET" | "VIEWER", name?: "Jane Wanjiru" }
 router.post(
   "/:farmId/demo-member",
 
   permit("OWNER"),
 
-  body(z.object({ role: z.enum(DEMO_ROLES) })),
+  body(z.object({
+    role: z.enum(DEMO_ROLES),
 
-  (req, res) => addDemoMember(req, res, req.input.role)
+    name: z.string()
+      .trim()
+      .transform((value) => value.replace(/\s+/g, " "))
+      .pipe(z.string().regex(NAME_PATTERN, "Enter a valid name (letters, spaces, ' - .)"))
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+  })),
+
+  (req, res) => addDemoMember(req, res, req.input.role, req.input.name)
 );
 
 // Older clients: same as demo-member with role WORKER.

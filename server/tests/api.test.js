@@ -249,6 +249,43 @@ describe("Farm isolation and roles", () => {
       // Each role has its own login.
       expect(emails.size).toBe(4);
 
+      // A real person's name sets the display name and the login.
+      const named = await request(app)
+        .post(`${base}/demo-member`)
+        .set("Authorization", bearer(fixture.owner))
+        .send({ role: "WORKER", name: "  Jane   Wanjiru " });
+
+      expect(named.status).toBe(201);
+      expect(named.body.name).toBe("Jane Wanjiru");
+      expect(named.body.email).toBe(
+        `jane.wanjiru.${fixture.farm.id.slice(0, 8)}@zizifarm.app`
+      );
+      expect(named.body.tasksCreated).toBe(2);
+
+      demoIds.push(
+        (await db.user.findUnique({ where: { email: named.body.email } })).id
+      );
+
+      // A second person with the same role gets a separate account.
+      const second = await request(app)
+        .post(`${base}/demo-member`)
+        .set("Authorization", bearer(fixture.owner))
+        .send({ role: "WORKER", name: "Otieno Ochieng" });
+
+      expect(second.body.email).not.toBe(named.body.email);
+
+      demoIds.push(
+        (await db.user.findUnique({ where: { email: second.body.email } })).id
+      );
+
+      // Names with digits or symbols are refused.
+      const invalid = await request(app)
+        .post(`${base}/demo-member`)
+        .set("Authorization", bearer(fixture.owner))
+        .send({ role: "VET", name: "<script>" });
+
+      expect(invalid.status).toBe(400);
+
       // A second click resets the password without duplicating tasks,
       // and the older demo-worker address still works.
       const again = await request(app)
