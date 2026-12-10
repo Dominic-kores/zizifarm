@@ -7,7 +7,12 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  Cell,
 } from "recharts";
+
+// Grain amber for feed, with today's column darker.
+const FEED_COLOR = "#d97706";
+const TODAY_COLOR = "#92400e";
 
 import { useApp } from "../context/AppContext";
 import { useFarm } from "../context/FarmContext";
@@ -75,8 +80,18 @@ function FeedAnalytics({ analytics }) {
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="date" tick={{ fontSize: 12 }} minTickGap={16} />
               <YAxis />
-              <Tooltip formatter={(value) => [`${number(value)} kg`, "Feed used"]} />
-              <Bar dataKey="kg" name="Feed used" fill="#153e2b" radius={[4, 4, 0, 0]} />
+              <Tooltip
+                cursor={{ fill: "#fef3c7" }}
+                formatter={(value) => [`${number(value)} kg`, "Feed used"]}
+              />
+              <Bar dataKey="kg" name="Feed used" fill={FEED_COLOR} radius={[4, 4, 0, 0]}>
+                {chartData.map((day, index) => (
+                  <Cell
+                    key={day.date}
+                    fill={index === chartData.length - 1 ? TODAY_COLOR : FEED_COLOR}
+                  />
+                ))}
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -102,10 +117,13 @@ function FeedAnalytics({ analytics }) {
                 </span>
               </div>
 
-              <div className="h-2 rounded-full bg-slate-100">
+              <div className="h-2 rounded-full bg-amber-50">
                 <div
-                  className="h-2 rounded-full bg-growth"
-                  style={{ width: `${(item.kg / largest) * 100}%` }}
+                  className="h-2 rounded-full"
+                  style={{
+                    width: `${(item.kg / largest) * 100}%`,
+                    backgroundColor: FEED_COLOR,
+                  }}
                 />
               </div>
             </div>
