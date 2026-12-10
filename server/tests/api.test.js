@@ -511,6 +511,20 @@ describe("Livestock production and population", () => {
       response.body.byTarget.find((item) => item.id === fixture.pigs.id).kg
     ).toBeGreaterThanOrEqual(12.5);
 
+    // Analytics: daily series, month totals and feed type from the notes.
+    const { analytics } = response.body;
+
+    expect(analytics.daily).toHaveLength(30);
+    expect(analytics.daily.at(-1).kg).toBeGreaterThanOrEqual(12.5);
+    expect(analytics.month.current).toBeGreaterThanOrEqual(12.5);
+
+    expect(
+      analytics.byType.find((item) => item.feed === "Sow and weaner meal").kg
+    ).toBeGreaterThanOrEqual(12.5);
+
+    const pigs = response.body.byTarget.find((item) => item.id === fixture.pigs.id);
+    expect(pigs.perHeadDaily).toBeCloseTo(pigs.kg / 7 / pigs.currentCount, 3);
+
     // The form can pick from the farm's groups.
     expect(
       response.body.targets.groups.some((item) => item.id === fixture.pigs.id)

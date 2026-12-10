@@ -22,6 +22,44 @@ const kenyaMidnight = (daysAgo = 0) => {
   return new Date(Date.parse(`${today}T00:00:00+03:00`) - daysAgo * DAY);
 };
 
+// Common feeds on Kenyan livestock farms, offered as suggestions.
+// The Feeds form saves the chosen name at the start of the notes,
+// as "<feed> — <notes>", which is how analytics finds the feed type.
+export const FEED_TYPES = [
+  "Dairy meal",
+  "Hay",
+  "Napier grass",
+  "Silage",
+  "Maize germ",
+  "Mineral lick",
+  "Chick mash",
+  "Growers mash",
+  "Layers mash",
+  "Broiler starter",
+  "Broiler finisher",
+  "Pig creep feed",
+  "Sow and weaner meal",
+  "Pig finisher",
+];
+
+const known = new Map(FEED_TYPES.map((name) => [name.toLowerCase(), name]));
+
+// Work out the feed type from a record's notes.
+export function feedType(notes) {
+  const text = (notes || "").trim();
+
+  if (!text) return "Not specified";
+
+  const head = text.split(" — ")[0].trim();
+
+  if (known.has(head.toLowerCase())) return known.get(head.toLowerCase());
+
+  // A typed feed name from the Feeds form, e.g. "Brewers waste — ...".
+  if (text.includes(" — ") && head.length <= 80) return head;
+
+  return "Not specified";
+}
+
 router.get(
   "/",
 
@@ -32,6 +70,10 @@ router.get(
 
     // Latest 7 local days (including today) and the 7 before.
     const since = kenyaMidnight(13);
+
+    // Analytics: latest 30 local days and the 30 before.
+    const analyticsSince = kenyaMidnight(59);
+    const monthStart = kenyaMidnight(29);
     const weekStart = kenyaMidnight(6);
     const todayStart = kenyaMidnight(0);
 
@@ -60,7 +102,7 @@ router.get(
           { group: { farmId } },
         ],
 
-        recordedAt: { gte: since },
+        recordedAt: { gte: analyticsSince },
       },
 
       include: {
@@ -68,16 +110,19 @@ router.get(
           select: { id: true, name: true, tag: true, species: true },
         },
         group: {
-          select: { id: true, name: true, code: true, species: true },
+          select: { id: true, name: true, code: true, species: true, currentCount: true },
         },
       },
 
       orderBy: { recordedAt: "desc" },
     });
 
+    // Recent records (last 14 days) are listed individually.
+    const recent = records.filter((record) => record.recordedAt >= since);
+
     // recordedBy is a plain user id, so look the names up once.
     const users = await db.user.findMany({
-      where: { id: { in: [...new Set(records.map((item) => item.recordedBy))] } },
+      where: { id: { in: [...new Set(recent.map((item) => item.recordedBy))] } },
       select: { id: true, name: true },
     });
 
@@ -86,7 +131,37 @@ router.get(
     const totals = { today: 0, week: 0, previousWeek: 0 };
     const byTarget = new Map();
 
-    const list = records.map((record) => {
+    // ---------- Analytics over 60 days ----------
+
+    const dayKey = (date) =>
+      new Date(date.getTime() + 3 * 3600000).toISOString().slice(0, 10);
+
+    const daily = Array.from({ length: 30 }, (_, index) => ({
+      date: dayKey(new Date(monthStart.getTime() + index * DAY)),
+      kg: 0,
+    }));
+
+    const byDay = new Map(daily.map((item) => [item.date, item]));
+    const month = { current: 0, previous: 0 };
+    const byType = new Map();
+
+    for (const record of records) {
+      const kg = Number(record.quantity);
+
+      if (record.recordedAt >= monthStart) {
+        month.current += kg;
+
+        const day = byDay.get(dayKey(record.recordedAt));
+        if (day) day.kg += kg;
+
+        const type = feedType(record.notes);
+        byType.set(type, (byType.get(type) || 0) + kg);
+      } else {
+        month.previous += kg;
+      }
+    }
+
+    const list = recent.map((record) => {
       const kg = Number(record.quantity);
       const target = record.group
         ? { kind: "group", ...record.group, label: `${record.group.name} (${record.group.code})` }
@@ -125,9 +200,31 @@ router.get(
         previousWeek: round(totals.previousWeek),
       },
 
+      // perHeadDaily: average kg per animal per day over the last 7 days,
+      // using the group's current size.
       byTarget: [...byTarget.values()]
-        .map((item) => ({ ...item, kg: round(item.kg) }))
+        .map((item) => ({
+          ...item,
+          kg: round(item.kg),
+          perHeadDaily: round(item.kg / 7 / (item.kind === "group" ? item.currentCount || 1 : 1)),
+        }))
         .sort((a, b) => b.kg - a.kg),
+
+      analytics: {
+        daily: daily.map((item) => ({ ...item, kg: round(item.kg) })),
+
+        month: {
+          current: round(month.current),
+          previous: round(month.previous),
+          dailyAverage: round(month.current / 30),
+        },
+
+        byType: [...byType.entries()]
+          .map(([feed, kg]) => ({ feed, kg: round(kg) }))
+          .sort((a, b) => b.kg - a.kg),
+      },
+
+      feedTypes: FEED_TYPES,
 
       records: list,
 

@@ -1,4 +1,13 @@
 import { Wheat } from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
 
 import { useApp } from "../context/AppContext";
 import { useFarm } from "../context/FarmContext";
@@ -11,35 +20,105 @@ import { ProductionRecord } from "../components/RecordForms";
 import { STAFF, speciesOptions } from "../config/livestock";
 import { number } from "../utils/format";
 
-// Common feeds on Kenyan livestock farms. Any other name can be typed.
-const FEEDS = [
-  "Dairy meal",
-  "Hay",
-  "Napier grass",
-  "Silage",
-  "Maize germ",
-  "Mineral lick",
-  "Chick mash",
-  "Growers mash",
-  "Layers mash",
-  "Broiler starter",
-  "Broiler finisher",
-  "Pig creep feed",
-  "Sow and weaner meal",
-  "Pig finisher",
-];
-
 const icon = (species) =>
   speciesOptions.find((item) => item.value === species)?.icon || "";
 
-function weekChange(current, previous) {
-  if (!previous) return current ? "No records the week before" : "No records yet";
+function change(current, previous, period) {
+  if (!previous) return current ? `No records the ${period} before` : "No records yet";
 
-  const change = Math.round(((current - previous) / previous) * 100);
+  const percent = Math.round(((current - previous) / previous) * 100);
 
-  if (change === 0) return "Same as the week before";
+  if (percent === 0) return `Same as the ${period} before`;
 
-  return `${change > 0 ? "▲" : "▼"} ${Math.abs(change)}% vs the week before`;
+  return `${percent > 0 ? "▲" : "▼"} ${Math.abs(percent)}% vs the ${period} before`;
+}
+
+// "2026-12-10" -> "10 Dec"
+const shortDate = (value) =>
+  new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${value}T00:00:00Z`));
+
+// 30-day feed analytics: trend, month comparison and feed types.
+function FeedAnalytics({ analytics }) {
+  const { daily, month, byType } = analytics;
+
+  const chartData = daily.map((day) => ({
+    date: shortDate(day.date),
+    kg: day.kg,
+  }));
+
+  const largest = byType[0]?.kg || 1;
+
+  return (
+    <section className="panel space-y-5">
+      <h2 className="section-title">Feed analytics — last 30 days</h2>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Stat
+          label="Feed used — last 30 days"
+          value={`${number(month.current)} kg`}
+          hint={change(month.current, month.previous, "30 days")}
+        />
+        <Stat
+          label="Daily average — last 30 days"
+          value={`${number(Math.round(month.dailyAverage * 10) / 10)} kg`}
+        />
+      </div>
+
+      {month.current > 0 ? (
+        <div className="h-72 min-w-0">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="date" tick={{ fontSize: 12 }} minTickGap={16} />
+              <YAxis />
+              <Tooltip formatter={(value) => [`${number(value)} kg`, "Feed used"]} />
+              <Bar dataKey="kg" name="Feed used" fill="#153e2b" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      ) : (
+        <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
+          No feed records in the last 30 days.
+        </p>
+      )}
+
+      {byType.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-slate-700">By feed type</p>
+
+          {byType.map((item) => (
+            <div key={item.feed} className="space-y-1">
+              <div className="flex justify-between text-sm">
+                <span>{item.feed}</span>
+                <span className="font-semibold text-forest">
+                  {number(item.kg)} kg
+                  <span className="ml-2 font-normal text-slate-500">
+                    {Math.round((item.kg / month.current) * 100)}%
+                  </span>
+                </span>
+              </div>
+
+              <div className="h-2 rounded-full bg-slate-100">
+                <div
+                  className="h-2 rounded-full bg-growth"
+                  style={{ width: `${(item.kg / largest) * 100}%` }}
+                />
+              </div>
+            </div>
+          ))}
+
+          <p className="text-xs text-slate-500">
+            Feed type comes from the feed chosen when recording.
+            Records without one are shown as "Not specified".
+          </p>
+        </div>
+      )}
+    </section>
+  );
 }
 
 export default function Feeds() {
@@ -76,7 +155,7 @@ export default function Feeds() {
       />
 
       <QueryView query={query}>
-        {({ totals, byTarget, records, targets }) => {
+        {({ totals, byTarget, records, targets, analytics, feedTypes }) => {
           const options = [
             ...targets.groups.map((item) => ({
               value: `group:${item.id}`,
@@ -95,7 +174,7 @@ export default function Feeds() {
                 <Stat
                   label="Last seven days"
                   value={`${number(totals.week)} kg`}
-                  hint={weekChange(totals.week, totals.previousWeek)}
+                  hint={change(totals.week, totals.previousWeek, "week")}
                 />
                 <Stat
                   label="Daily average — last seven days"
@@ -114,7 +193,7 @@ export default function Feeds() {
                       {
                         name: "feed",
                         label: "Feed type",
-                        suggestions: FEEDS,
+                        suggestions: feedTypes,
                         maxLength: 80,
                         placeholder: "e.g. Layers mash",
                         required: false,
@@ -144,6 +223,8 @@ export default function Feeds() {
                 )
               )}
 
+              <FeedAnalytics analytics={analytics} />
+
               <section className="panel space-y-3">
                 <h2 className="section-title">By group or animal — last seven days</h2>
 
@@ -156,8 +237,14 @@ export default function Feeds() {
                       className="flex justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm"
                     >
                       <span>{icon(item.species)} {item.label}</span>
-                      <span className="font-semibold text-forest">
-                        {number(item.kg)} kg
+                      <span className="text-right">
+                        <span className="block font-semibold text-forest">
+                          {number(item.kg)} kg
+                        </span>
+                        <span className="block text-xs text-slate-500">
+                          {number(item.perHeadDaily)} kg
+                          {item.kind === "group" ? " per animal" : ""} per day
+                        </span>
                       </span>
                     </li>
                   ))}
