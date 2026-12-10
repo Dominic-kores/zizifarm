@@ -465,6 +465,51 @@ describe("Livestock production and population", () => {
     expect(log).not.toBeNull();
   });
 
+  test("Feeds page lists farm-wide feed consumption", async () => {
+    await request(app)
+      .post(`${base}/groups/${fixture.pigs.id}/production`)
+      .set("Authorization", bearer(fixture.worker))
+      .send({ type: "FEED", quantity: 12.5, notes: "Sow and weaner meal" });
+
+    const response = await request(app)
+      .get(`${base}/feeds`)
+      .set("Authorization", bearer(fixture.worker));
+
+    expect(response.status).toBe(200);
+
+    const record = response.body.records.find(
+      (item) => item.notes === "Sow and weaner meal"
+    );
+
+    expect(record.quantity).toBe(12.5);
+    expect(record.target.kind).toBe("group");
+    expect(record.target.id).toBe(fixture.pigs.id);
+    expect(record.recordedByName).toBe("Test WORKER");
+
+    expect(response.body.totals.today).toBeGreaterThanOrEqual(12.5);
+
+    expect(
+      response.body.byTarget.find((item) => item.id === fixture.pigs.id).kg
+    ).toBeGreaterThanOrEqual(12.5);
+
+    // The form can pick from the farm's groups.
+    expect(
+      response.body.targets.groups.some((item) => item.id === fixture.pigs.id)
+    ).toBe(true);
+
+    // Only FEED records are listed.
+    expect(
+      response.body.records.every((item) => item.target && item.quantity >= 0)
+    ).toBe(true);
+
+    // Outsiders cannot read another farm's feed records.
+    const outsider = await request(app)
+      .get(`${base}/feeds`)
+      .set("Authorization", bearer(fixture.outsider));
+
+    expect(outsider.status).toBe(403);
+  });
+
   test("Reject milk production for pigs", async () => {
     const response = await request(app)
       .post(

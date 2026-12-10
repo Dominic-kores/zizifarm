@@ -24,9 +24,9 @@ import { readable, number, dateTime, kenyaToISO } from "../utils/format";
 // ==========================================
 
 // Workers can correct their own records for 24 hours.
-const EDIT_WINDOW = 24 * 3600000;
+export const EDIT_WINDOW = 24 * 3600000;
 
-function ProductionRecord({ record, path, canEdit }) {
+export function ProductionRecord({ record, path, canEdit, heading, byline }) {
   const { request } = useApp();
   const action = useAction();
 
@@ -54,7 +54,7 @@ function ProductionRecord({ record, path, canEdit }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="font-semibold">
-            {readable(record.type)}: {number(record.quantity)}
+            {heading || readable(record.type)}: {number(record.quantity)}
             {" "}{units[record.unit]}
           </p>
 
@@ -62,6 +62,7 @@ function ProductionRecord({ record, path, canEdit }) {
 
           <p className="text-xs text-slate-500">
             {dateTime(record.recordedAt)}
+            {byline && ` · ${byline}`}
           </p>
         </div>
 

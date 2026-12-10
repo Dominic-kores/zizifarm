@@ -18,6 +18,7 @@ import {
   X,
   LogOut,
   Tractor,
+  Wheat,
 } from "lucide-react";
 import { Logo } from "../components/Logo";
 
@@ -35,6 +36,7 @@ const navigation = [
   ["groups", "Groups & Batches", Layers, ALL_ROLES],
   ["team", "Farm Team", Users, LEADERS],
   ["tasks", "Worker Tasks", ClipboardList, STAFF],
+  ["feeds", "Feeds", Wheat, [...STAFF, "VIEWER"]],
   ["owner", "Remote Owner", Globe2, LEADERS],
   ["expenses", "Expenses", Receipt, STAFF],
   ["finance", "Finance", Wallet, LEADERS],

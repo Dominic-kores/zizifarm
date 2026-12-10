@@ -24,6 +24,7 @@ import farmRoutes from "./routes/farms.js";
 
 import animalRoutes from "./routes/animals.js";
 import groupRoutes from "./routes/groups.js";
+import feedRoutes from "./routes/feeds.js";
 
 import ownerRoutes from "./routes/owner.js";
 
@@ -252,6 +253,12 @@ app.use(
   "/api/farms/:farmId/groups",
 
   groupRoutes
+);
+
+app.use(
+  "/api/farms/:farmId/feeds",
+
+  feedRoutes
 );
 
 // ==========================================

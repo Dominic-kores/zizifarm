@@ -26,6 +26,7 @@ import LivestockDetail from "./pages/LivestockDetail";
 import Team from "./pages/Team";
 import Tasks from "./pages/Tasks";
 import RemoteOwner from "./pages/RemoteOwner";
+import Feeds from "./pages/Feeds";
 import Expenses from "./pages/Expenses";
 import Finance from "./pages/Finance";
 import Payments from "./pages/Payments";
@@ -78,6 +79,7 @@ const farmRoutes = [
   ["groups/:id", <LivestockDetail key="group-profile" grouped />, ALL_ROLES],
   ["team", <Team />, LEADERS],
   ["tasks", <Tasks />, STAFF],
+  ["feeds", <Feeds />, [...STAFF, "VIEWER"]],
   ["owner", <RemoteOwner />, LEADERS],
   ["expenses", <Expenses />, STAFF],
   ["finance", <Finance />, LEADERS],
