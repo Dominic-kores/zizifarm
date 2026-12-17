@@ -29,7 +29,8 @@ export default function Livestock({ grouped = false }) {
 
   // Registration, filtering and pagination state.
   const [showForm, setShowForm] = useState(false);
-  const [bulk, setBulk] = useState(false);
+  // "single", "batch" (sequential tags) or "csv" (tags from a file).
+  const [mode, setMode] = useState("single");
   const [formSpecies, setFormSpecies] = useState(farmSpecies[0].value);
   const [species, setSpecies] = useState("");
   const [search, setSearch] = useState("");
@@ -125,22 +126,21 @@ export default function Livestock({ grouped = false }) {
         <div className="space-y-3">
           {!grouped && (
             <div className="flex gap-2" role="group" aria-label="Registration mode">
-              <button
-                type="button"
-                className={bulk ? "btn-secondary" : "btn"}
-                aria-pressed={!bulk}
-                onClick={() => setBulk(false)}
-              >
-                One animal
-              </button>
-              <button
-                type="button"
-                className={bulk ? "btn" : "btn-secondary"}
-                aria-pressed={bulk}
-                onClick={() => setBulk(true)}
-              >
-                A batch
-              </button>
+              {[
+                ["single", "One animal"],
+                ["batch", "A batch"],
+                ["csv", "Upload CSV"],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={mode === value ? "btn" : "btn-secondary"}
+                  aria-pressed={mode === value}
+                  onClick={() => setMode(value)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           )}
 
@@ -162,9 +162,10 @@ export default function Livestock({ grouped = false }) {
             </div>
           )}
 
-          {!grouped && bulk ? (
+          {!grouped && mode !== "single" ? (
             <BulkRegister
-              key={formSpecies}
+              key={`${formSpecies}-${mode}`}
+              source={mode === "csv" ? "csv" : "sequence"}
               base={base}
               species={formSpecies}
               onSuccess={() => setPage(1)}

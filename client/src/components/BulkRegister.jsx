@@ -34,11 +34,9 @@ function downloadTemplate() {
 // each animal its own name, breed, sex, purpose and birth date. The
 // shared details fill whatever a row leaves blank, and a missing name
 // defaults to the tag.
-export default function BulkRegister({ base, species, onSuccess }) {
+export default function BulkRegister({ base, species, source, onSuccess }) {
   const { request } = useApp();
   const action = useAction();
-
-  const [source, setSource] = useState("sequence");
 
   const [values, setValues] = useState({
     prefix: "",
@@ -156,26 +154,9 @@ export default function BulkRegister({ base, species, onSuccess }) {
 
   return (
     <form className="panel space-y-4" onSubmit={handleSubmit}>
-      <h2 className="section-title">Register a batch</h2>
-
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Tag source">
-        <button
-          type="button"
-          className={source === "sequence" ? "btn" : "btn-secondary"}
-          aria-pressed={source === "sequence"}
-          onClick={() => setSource("sequence")}
-        >
-          Number them for me
-        </button>
-        <button
-          type="button"
-          className={source === "csv" ? "btn" : "btn-secondary"}
-          aria-pressed={source === "csv"}
-          onClick={() => setSource("csv")}
-        >
-          Upload a CSV
-        </button>
-      </div>
+      <h2 className="section-title">
+        {source === "csv" ? "Register from a CSV file" : "Register a batch"}
+      </h2>
 
       <p className="text-sm text-slate-500">
         {source === "csv"
